@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"example.com/cnf/mise/internal/bom"
+	"example.com/cnf/mise/internal/mesh"
 	"example.com/cnf/mise/internal/store"
 )
 
@@ -122,6 +123,28 @@ func (s *Server) stepByID(w http.ResponseWriter, r *http.Request) {
 		if err := store.UpdateStep(s.db, st); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
+		}
+	case "need_add", "need_remove":
+		if lid := parseOptInt(r.FormValue("line_id")); lid != nil {
+			var err error
+			if r.FormValue("_action") == "need_add" {
+				var q *float64
+				if v := strings.TrimSpace(r.FormValue("qty")); v != "" {
+					f, perr := strconv.ParseFloat(v, 64)
+					if perr != nil {
+						http.Error(w, "quantity must be a number", 400)
+						return
+					}
+					q = &f
+				}
+				err = store.AddStepNeed(s.db, id, *lid, q)
+			} else {
+				err = store.RemoveStepNeed(s.db, id, *lid)
+			}
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
 		}
 	case "up":
 		if err := store.MoveStep(s.db, id, -1); err != nil {
@@ -276,6 +299,28 @@ func (s *Server) documentByID(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	d := &store.Document{Mime: mime}
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) > 1 && parts[1] == "model.glb" && d.IsMesh() {
+		// the viewer's copy of an STL/3MF: converted on read, never stored
+		var glb []byte
+		if mime == store.Mime3MF {
+			glb, err = mesh.ThreeMFToGLB(data)
+		} else {
+			glb, err = mesh.STLToGLB(data)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), 422)
+			return
+		}
+		data, mime = glb, store.MimeGLB
+	} else if d.IsModel() {
+		name := "model"
+		if doc, _ := store.DocumentByID(s.db, id); doc != nil && doc.Filename != "" {
+			name = doc.Filename
+		}
+		w.Header().Set("Content-Disposition", mime2disp(name))
+	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if mime == "text/html; charset=utf-8" {
@@ -408,4 +453,16 @@ func wouldCycleManual(db *sql.DB, parent, child int64) error {
 		return fmt.Errorf("adding this would create a circular manual reference")
 	}
 	return nil
+}
+
+// mime2disp is an attachment header for a model download; the filename is
+// quoted-string escaped so it cannot break out of the header.
+func mime2disp(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == '"' || r == '\\' || r > 0x7e {
+			return '_'
+		}
+		return r
+	}, name)
+	return `attachment; filename="` + name + `"`
 }

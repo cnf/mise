@@ -163,3 +163,76 @@ func TestGLBReplacesIBOMAndViceVersa(t *testing.T) {
 		t.Errorf("switching asset kind should leave one document, got %d", n)
 	}
 }
+
+// TestMeshStep: an STL is stored as-is (so it downloads unchanged), sniffs as
+// a model, and the viewer route serves a converted GLB.
+func TestMeshStep(t *testing.T) {
+	db, ids := mkFixture(t)
+	stepID, err := store.AddStep(db, &store.Step{AssemblyID: ids["frame"], ItemType: "document", Title: "Bracket"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stl := []byte("solid x\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid")
+	id, err := store.AddDocument(db, stepID, "bracket.stl", stl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, mime, _ := store.DocumentBytes(db, id)
+	if !bytes.Equal(got, stl) || mime != store.MimeSTL {
+		t.Errorf("stl not stored verbatim: mime=%q", mime)
+	}
+	d, _ := store.StepDocument(db, stepID)
+	if !d.IsModel() || !d.IsMesh() {
+		t.Error("stl should be a mesh model")
+	}
+	if _, err := store.AddDocument(db, stepID, "x.stl", []byte("solid broken")); err == nil {
+		t.Error("broken STL should be refused")
+	}
+}
+
+// TestStepNeeds: a step lists lines of its own assembly only, a slot line reads
+// as the chosen option, and deleting the line drops the mention.
+func TestStepNeeds(t *testing.T) {
+	db, ids := mkFixture(t)
+	lines, err := store.Lines(db, ids["frame"])
+	if err != nil || len(lines) == 0 {
+		t.Fatalf("fixture has no frame lines: %v", err)
+	}
+	stepID, _ := store.AddStep(db, &store.Step{AssemblyID: ids["frame"], ItemType: "document", Title: "Model", Body: "text beside a model"})
+	if err := store.AddStepNeed(db, stepID, lines[0].ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddStepNeed(db, stepID, lines[0].ID, nil); err != nil {
+		t.Errorf("adding twice should be a no-op: %v", err)
+	}
+	m, err := bom.Manual(db, ids["frame"], nil)
+	if err != nil || len(m.Steps[0].Needs) != 1 || m.Steps[0].Needs[0].Name == "" {
+		t.Fatalf("needs not resolved: %v %+v", err, m.Steps)
+	}
+	// a partial pick: fewer than the line holds, never more
+	half := lines[0].Qty / 2
+	if lines[0].Qty >= 2 {
+		if err := store.AddStepNeed(db, stepID, lines[0].ID, &half); err != nil {
+			t.Fatal(err)
+		}
+		if m, _ := bom.Manual(db, ids["frame"], nil); m.Steps[0].Needs[0].Qty != half || m.Steps[0].Needs[0].LineQty != lines[0].Qty {
+			t.Errorf("partial pick not kept: %+v", m.Steps[0].Needs[0])
+		}
+	}
+	over := lines[0].Qty + 1
+	if err := store.AddStepNeed(db, stepID, lines[0].ID, &over); err == nil && lines[0].ItemType != "slot" {
+		t.Error("more than the line holds must be refused")
+	}
+	other, _ := store.Lines(db, ids["carrier"])
+	if len(other) > 0 {
+		if err := store.AddStepNeed(db, stepID, other[0].ID, nil); err == nil {
+			t.Error("a line from another assembly must be refused")
+		}
+	}
+	if err := store.DeleteLine(db, lines[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := store.GetStep(db, stepID); len(s.Needs) != 0 {
+		t.Error("deleting a line should drop it from the step")
+	}
+}

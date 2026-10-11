@@ -20,9 +20,10 @@ type ResolvedMan struct {
 	AssemblyID int64
 	Title      string
 	Steps      []ResolvedStep
-	Loop       bool   // reference points back up the tree; do not follow
-	Edit       bool   // render the editor rather than the read view
-	Back       string // where this Manual's edit actions return to, mode included
+	Lines      []store.Line // this assembly's lines, for the "needs" picker
+	Loop       bool         // reference points back up the tree; do not follow
+	Edit       bool         // render the editor rather than the read view
+	Back       string       // where this Manual's edit actions return to, mode included
 }
 
 // Manual resolves an assembly's steps for a given selection: a slot step is
@@ -39,6 +40,9 @@ func Manual(db *sql.DB, rootID int64, sel store.Selection) (*ResolvedMan, error)
 	m := &ResolvedMan{AssemblyID: rootID, Title: a.Name}
 	m.Steps, err = resolveSteps(db, rootID, sel, map[int64]bool{rootID: true}, 0)
 	if err != nil {
+		return nil, err
+	}
+	if m.Lines, err = store.Lines(db, rootID); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -79,6 +83,22 @@ func resolveSteps(db *sql.DB, assemblyID int64, sel store.Selection, path map[in
 				}
 			}
 		}
+		// a needed slot line reads as whatever the build chose for it
+		for i, n := range rs.Needs {
+			if n.ItemType != "slot" || n.SlotID == nil {
+				continue
+			}
+			if opt, _ := store.ChooseOption(db, *n.SlotID, sel); opt != nil {
+				rs.Needs[i].Name = opt.TargetName()
+				if rs.Needs[i].Name == "" {
+					rs.Needs[i].Name = opt.Label
+				}
+				rs.Needs[i].LineQty = opt.Qty
+				if n.Qty == n.LineQty { // no partial pick: follow the option
+					rs.Needs[i].Qty = opt.Qty
+				}
+			}
+		}
 		out = append(out, rs)
 	}
 	return out, nil
@@ -98,7 +118,11 @@ func resolveChild(db *sql.DB, id int64, sel store.Selection, path map[int64]bool
 	if err != nil {
 		return nil, err
 	}
-	return &ResolvedMan{AssemblyID: id, Title: a.Name, Steps: sub}, nil
+	lines, err := store.Lines(db, id)
+	if err != nil {
+		return nil, err
+	}
+	return &ResolvedMan{AssemblyID: id, Title: a.Name, Steps: sub, Lines: lines}, nil
 }
 
 // PropagateMode pushes the render mode down the resolved tree. A sub-Manual
