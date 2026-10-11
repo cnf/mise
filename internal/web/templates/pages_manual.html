@@ -1,12 +1,9 @@
 {{define "manual_view.html"}}{{template "head" .}}
 <div class="crumb"><a href="/assemblies">Assemblies</a> › <a href="/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a> › Manual</div>
 <h1>How to build {{.Assembly.Name}}</h1>
-<p class="lede">The authored procedure, in order. Steps can carry text and photos, follow a
-sub-assembly's own manual, follow whichever variant the build chose, or embed the board
-or a 3D model.</p>
 
 {{if .Edit}}<div class="modebar"><span class="tag mode-on">editing</span>
-  <span class="muted small">reorder with ↑ ↓, attach files per step · note text saves with its own button</span>
+  <span class="muted small">reordering, files and “you will need” picks apply immediately · step text saves with its own button</span>
   <span class="sp"></span>
   <a href="/manuals/{{.Assembly.ID}}{{if .BuildQuery}}?build={{.BuildQuery}}{{end}}"><button class="ghost" type="button">Done — read only</button></a>
 </div>{{else}}<div class="modebar">
