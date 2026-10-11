@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -117,6 +118,29 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 		switch r.FormValue("_action") {
 		case "add_part":
 			pid := parseOptInt(r.FormValue("part_id"))
+			if name := strings.TrimSpace(r.FormValue("new_part_name")); pid == nil && name != "" {
+				// The search found nothing, so make the part here. An existing
+				// part of the same name is reused rather than duplicated.
+				existing, _ := store.ListParts(s.db, name)
+				for _, p := range existing {
+					if strings.EqualFold(p.Name, name) {
+						pid = &p.ID
+						break
+					}
+				}
+				if pid == nil {
+					kind := r.FormValue("new_part_kind")
+					if !slices.Contains(partKinds, kind) {
+						kind = "other"
+					}
+					nid, e := store.UpsertPart(s.db, &store.Part{Name: name, Kind: kind, Currency: "EUR", Attrs: "{}"})
+					if e != nil {
+						http.Error(w, e.Error(), 500)
+						return
+					}
+					pid = &nid
+				}
+			}
 			if pid == nil {
 				http.Error(w, "part required", 400)
 				return
@@ -214,7 +238,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "assembly_view.html", map[string]any{
 		"Assembly": a, "Lines": ls, "Parts": parts, "All": all,
-		"Back": "/assemblies/" + strconv.FormatInt(id, 10),
+		"Back": "/assemblies/" + strconv.FormatInt(id, 10), "Kinds": partKinds,
 		"Edit": edit,
 		// the import redirect reports what happened, so the page says it rather
 		// than leaving you to infer it
