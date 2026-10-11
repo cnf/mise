@@ -97,7 +97,7 @@
       <form method="post" action="/lines/{{.ID}}">
         <input type="hidden" name="_action" value="update">
         <input type="hidden" name="_back" value="{{$.Back}}?edit=1">
-        <input name="qty" value="{{trimNum .Qty}}" style="width:4.5rem">
+        <input name="qty" value="{{trimNum .Qty}}" style="width:4.5rem">{{if and (eq .ItemType "part") (not (isPcs .PartUnit))}} <span class="small muted">{{.PartUnit}}</span>{{end}}
         <label class="small muted"><input type="checkbox" name="dnp" {{if .DNP}}checked{{end}}> DNP</label>
         <button class="ghost small" title="save this quantity and DNP flag">apply</button>
       </form>
@@ -121,7 +121,7 @@
     <tr>
       <td>{{if .IsDefault}}<span class="tag">default</span> {{end}}{{.Label}}</td>
       <td class="small">{{if eq .TargetType "part"}}<a href="/parts/{{.PartID}}">{{.PartName}}</a>{{else}}<a href="/assemblies/{{.ChildAssemblyID}}">↳ {{.ChildName}}</a>{{end}}</td>
-      <td class="num">{{trimNum .Qty}}</td>
+      <td class="num">{{if eq .TargetType "part"}}{{qtyU .Qty .PartUnit}}{{else}}{{trimNum .Qty}}{{end}}</td>
       <td class="small muted">{{.Notes}}</td>
       <td class="num">
         <form method="post" action="/options/{{.ID}}">
@@ -196,7 +196,7 @@
             {{range .Options}}
             <div class="choice{{if .IsDefault}} sel{{end}}">
               <div class="cl">{{.Label}}{{if .IsDefault}} <span class="tag">default</span>{{end}}</div>
-              <div class="ct">{{if eq .TargetType "part"}}{{.PartName}}{{else}}↳ {{.ChildName}}{{end}} × {{trimNum .Qty}}</div>
+              <div class="ct">{{if eq .TargetType "part"}}{{.PartName}} × {{qtyU .Qty .PartUnit}}{{else}}↳ {{.ChildName}} × {{trimNum .Qty}}{{end}}</div>
             </div>
             {{end}}
             {{if not .Options}}<div class="ct muted">no options defined yet</div>{{end}}
@@ -213,7 +213,7 @@
       </li>
     {{else}}
       <li class="{{if .DNP}}dnp{{end}}">
-        <div class="q">{{trimNum .Qty}}<small>{{if eq .Qty 1.0}}PC{{else}}PCS{{end}}</small></div>
+        <div class="q">{{trimNum .Qty}}<small>{{unitLabel .Qty .PartUnit}}</small></div>
         <div><div class="nm"><a href="/parts/{{.PartID}}">{{.PartName}}</a>{{if .DNP}} <span class="tag">dnp</span>{{end}}</div>
           <div class="sub"><span class="tag">{{.PartKind}}</span>{{if .Notes}} {{.Notes}}{{end}}{{if .PartDBID}} <span class="chip">part-db #{{.PartDBID}}</span>{{end}}</div></div>
         <div class="price">{{if .UnitPrice}}{{mul .UnitPrice .Qty}} {{.Currency}}{{else}}—{{end}}</div>
@@ -237,6 +237,8 @@
     <input type="hidden" name="new_part_name" id="ap-new" disabled>
     <input id="ap-q" placeholder="search {{len .Parts}} parts…" autocomplete="off" style="width:26rem" aria-label="part">
     <select name="new_part_kind" id="ap-kind" hidden title="kind of the new part" aria-label="kind of the new part">{{range .Kinds}}<option{{if eq . "other"}} selected{{end}}>{{.}}</option>{{end}}</select>
+    <input name="new_part_unit" id="ap-unit" hidden placeholder="pcs" list="units" style="width:5rem" title="unit of the new part (pcs, cm, m, g…)" aria-label="unit of the new part">
+    <datalist id="units"><option value="pcs"><option value="cm"><option value="m"><option value="mm"><option value="g"><option value="ml"></datalist>
     <input name="qty" value="1" style="width:5rem" title="quantity" aria-label="quantity">
     <button id="ap-go">Add part</button>
   </form>
@@ -249,15 +251,15 @@
   const q=document.getElementById('ap-q'),id=document.getElementById('ap-id'),
     list=document.getElementById('ap-list'),mk=document.getElementById('ap-create'),
     mkt=document.getElementById('ap-create-t'),nw=document.getElementById('ap-new'),
-    kind=document.getElementById('ap-kind'),go=document.getElementById('ap-go'),
+    kind=document.getElementById('ap-kind'),unit=document.getElementById('ap-unit'),go=document.getElementById('ap-go'),
     form=document.getElementById('addpart'),items=[...list.querySelectorAll('.hit[data-id]')];
-  const clearNew=()=>{nw.disabled=true;nw.value='';kind.hidden=true;go.textContent='Add part'};
+  const clearNew=()=>{nw.disabled=true;nw.value='';kind.hidden=true;unit.hidden=true;unit.value='';go.textContent='Add part'};
   const show=()=>{const t=q.value.trim(),l=t.toLowerCase();let exact=false;
     items.forEach(b=>{const ok=!l||b.textContent.toLowerCase().includes(l);b.hidden=!ok;
       if(b.querySelector('.hn').textContent.toLowerCase()===l)exact=true});
     mk.hidden=!t||exact;mkt.textContent='+ Create \u201c'+t+'\u201d';list.hidden=false};
   const pick=b=>{clearNew();id.value=b.dataset.id;q.value=b.querySelector('.hn').textContent;list.hidden=true;q.setCustomValidity('')};
-  const create=()=>{id.value='';nw.value=q.value.trim();nw.disabled=false;kind.hidden=false;
+  const create=()=>{id.value='';nw.value=q.value.trim();nw.disabled=false;kind.hidden=false;unit.hidden=false;
     go.textContent='Create & add';list.hidden=true;q.setCustomValidity('')};
   q.addEventListener('focus',show);
   q.addEventListener('input',()=>{id.value='';clearNew();q.setCustomValidity('');show()});
@@ -347,8 +349,8 @@
   <ul class="plist">
   {{range .Lines}}
     <li>
-      <div class="q">{{trimNum .Qty}}<small>×</small></div>
-      <div><div class="nm">{{.Name}}</div><div class="sub"><span class="tag">{{.Kind}}</span>{{if .UnitPrice}} {{price .UnitPrice}} {{.Currency}} each{{end}}</div></div>
+      <div class="q">{{trimNum .Qty}}<small>{{unitLabel .Qty .Unit}}</small></div>
+      <div><div class="nm">{{.Name}}</div><div class="sub"><span class="tag">{{.Kind}}</span>{{if .UnitPrice}} {{price .UnitPrice}} {{.Currency}}{{if isPcs .Unit}} each{{else}} per {{.Unit}}{{end}}{{end}}</div></div>
       <div class="num muted small">{{if .UnitPrice}}{{mul .UnitPrice .Qty}} {{.Currency}}{{end}}</div>
     </li>
   {{end}}
@@ -363,7 +365,7 @@
   {{range .Total}}
   <tr>
     <td>{{.Name}}</td><td><span class="tag">{{.Kind}}</span></td>
-    <td class="num">{{trimNum .Qty}}</td>
+    <td class="num">{{qtyU .Qty .Unit}}</td>
     <td class="num">{{price .UnitPrice}}</td>
     <td class="num">{{if .UnitPrice}}{{mul .UnitPrice .Qty}} {{.Currency}}{{end}}</td>
   </tr>

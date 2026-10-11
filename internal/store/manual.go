@@ -86,12 +86,13 @@ type Need struct {
 	Name     string
 	Qty      float64 // how many this step uses
 	LineQty  float64 // how many the line has in total
+	Unit     string  // what the quantity counts (pcs, cm, ...)
 }
 
 func stepNeeds(db *sql.DB, stepID int64) ([]Need, error) {
 	rows, err := db.Query(`
 		SELECT l.id,l.item_type,l.slot_id,l.qty,sl.qty,
-		       COALESCE(p.name,''), COALESCE(c.name,''), COALESCE(v.name,'')
+		       COALESCE(p.name,''), COALESCE(c.name,''), COALESCE(v.name,''), COALESCE(p.unit,'pcs')
 		FROM step_line sl
 		JOIN assembly_line l     ON l.id = sl.line_id
 		LEFT JOIN part p         ON p.id = l.part_id
@@ -107,7 +108,7 @@ func stepNeeds(db *sql.DB, stepID int64) ([]Need, error) {
 		var n Need
 		var pn, cn, vn string
 		var part sql.NullFloat64
-		if err := rows.Scan(&n.LineID, &n.ItemType, &n.SlotID, &n.LineQty, &part, &pn, &cn, &vn); err != nil {
+		if err := rows.Scan(&n.LineID, &n.ItemType, &n.SlotID, &n.LineQty, &part, &pn, &cn, &vn, &n.Unit); err != nil {
 			return nil, err
 		}
 		n.Qty = n.LineQty

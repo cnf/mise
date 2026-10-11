@@ -270,6 +270,12 @@ CREATE TABLE IF NOT EXISTS step_line (
 	{"007_step_line_qty", `
 ALTER TABLE step_line ADD COLUMN qty REAL;
 `},
+
+	// 008 gives a part a unit, so a quantity can be 40 cm of wire rather than
+	// 40 pieces. Quantities stay plain numbers; the unit only labels them.
+	{"008_part_unit", `
+ALTER TABLE part ADD COLUMN unit TEXT NOT NULL DEFAULT 'pcs';
+`},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any

@@ -133,7 +133,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 					if !slices.Contains(partKinds, kind) {
 						kind = "other"
 					}
-					nid, e := store.UpsertPart(s.db, &store.Part{Name: name, Kind: kind, Currency: "EUR", Attrs: "{}"})
+					nid, e := store.UpsertPart(s.db, &store.Part{Name: name, Kind: kind, Currency: "EUR", Attrs: "{}", Unit: strings.TrimSpace(r.FormValue("new_part_unit"))})
 					if e != nil {
 						http.Error(w, e.Error(), 500)
 						return
@@ -222,7 +222,12 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 	if g != nil {
 		lineCount = len(g.Total)
 		for _, t := range g.Total {
-			compCount += int(t.Qty)
+			// a part sold by length or weight is one component, not 80 of them
+			if isPieces(t.Unit) {
+				compCount += int(t.Qty)
+			} else {
+				compCount++
+			}
 		}
 		for cur, sum := range g.TotalCost {
 			cost = strconv.FormatFloat(sum, 'f', 2, 64) + " " + cur

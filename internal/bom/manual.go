@@ -93,6 +93,7 @@ func resolveSteps(db *sql.DB, assemblyID int64, sel store.Selection, path map[in
 				if rs.Needs[i].Name == "" {
 					rs.Needs[i].Name = opt.Label
 				}
+				rs.Needs[i].Unit = opt.PartUnit
 				rs.Needs[i].LineQty = opt.Qty
 				if n.Qty == n.LineQty { // no partial pick: follow the option
 					rs.Needs[i].Qty = opt.Qty
