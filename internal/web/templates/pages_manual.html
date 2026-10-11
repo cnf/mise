@@ -116,7 +116,7 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
     </div>
     {{if $s.Needs}}
     <div class="needs"><div class="muted small">You will need</div>
-      <ul>{{range $s.Needs}}<li><span class="nq">{{trimNum .Qty}}×</span> {{.Name}}{{if ne .Qty .LineQty}} <span class="muted small">(of {{trimNum .LineQty}})</span>{{end}}
+      <ul>{{range $s.Needs}}<li><span class="nq">{{qtyU .Qty .Unit}}</span> {{.Name}}{{if ne .Qty .LineQty}} <span class="muted small">(of {{trimNum .LineQty}})</span>{{end}}
         {{if $edit}}<form method="post" action="/steps/{{$s.ID}}" class="inline"><input type="hidden" name="_back" value="{{$back}}"><input type="hidden" name="_action" value="need_remove"><input type="hidden" name="line_id" value="{{.LineID}}"><button class="x" title="remove">×</button></form>{{end}}
       </li>{{end}}</ul>
     </div>
@@ -228,7 +228,7 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
     <form method="post" action="/steps/{{$s.ID}}" class="inline small">
       <input type="hidden" name="_back" value="{{$back}}">
       <input type="hidden" name="_action" value="need_add">
-      <select name="line_id">{{range $.Lines}}<option value="{{.ID}}">{{.Name}}{{if ne .Qty 1.0}} ({{trimNum .Qty}}×){{end}}</option>{{end}}</select>
+      <select name="line_id">{{range $.Lines}}<option value="{{.ID}}">{{.Name}}{{if ne .Qty 1.0}} ({{qtyU .Qty .PartUnit}}){{end}}</option>{{end}}</select>
       <input name="qty" type="number" min="0" step="any" placeholder="all" title="how many this step uses; blank = all of the line" style="width:5rem">
       <button class="ghost small">add to “you will need”</button>
     </form>

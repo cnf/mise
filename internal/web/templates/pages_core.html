@@ -100,6 +100,9 @@
       {{range .Kinds}}<option value="{{.}}" {{if eq . $k}}selected{{end}}>{{.}}</option>{{end}}
     </select>
   </div>
+  <div class="row"><label>Unit</label><input name="unit" value="{{.Part.Unit}}" list="units" placeholder="pcs" style="width:8rem">
+    <span class="muted small">what a quantity counts — pcs, or cm / m / g / ml for things bought by length or weight</span>
+    <datalist id="units"><option value="pcs"><option value="cm"><option value="m"><option value="mm"><option value="g"><option value="ml"></datalist></div>
   <div class="row"><label>Description</label><input name="description" value="{{.Part.Description}}" style="width:34rem"></div>
   <div class="row"><label>Unit price</label><input name="unit_price" value="{{price .Part.UnitPrice}}" style="width:8rem">
     <input name="currency" value="{{.Part.Currency}}" style="width:5rem"></div>

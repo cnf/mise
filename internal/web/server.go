@@ -38,6 +38,9 @@ func New(db *sql.DB) (*Server, error) {
 func funcMap() template.FuncMap {
 	return template.FuncMap{
 		"trimNum":   TrimNum,
+		"qtyU":      QtyU,
+		"isPcs":     isPieces,
+		"unitLabel": UnitLabel,
 		"price":     func(p *float64) string { return StrFmt(p) },
 		"mul":       func(p *float64, q float64) string { return MulFmt(p, q) },
 		"inc":       func(i int) int { return i + 1 },

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -60,6 +61,7 @@ func parseOptInt(s string) *int64 {
 }
 
 func TrimNum(f float64) string {
+	f = math.Round(f*1e4) / 1e4 // 0.1+0.2 must not print as 0.30000000000000004
 	if f == float64(int64(f)) {
 		return strconv.FormatInt(int64(f), 10)
 	}
@@ -92,3 +94,28 @@ func sanitizeFile(s string) string {
 }
 
 var partKinds = []string{"fastener", "extrusion", "printed", "sheetmetal", "electronic", "belt", "wire", "switch", "other"}
+
+// isPieces reports whether a unit is the default "count of things".
+func isPieces(unit string) bool {
+	u := strings.ToLower(strings.TrimSpace(unit))
+	return u == "" || u == "pcs" || u == "pc"
+}
+
+// QtyU formats a quantity with its unit: "4×" for pieces, "40 cm" otherwise.
+func QtyU(q float64, unit string) string {
+	if isPieces(unit) {
+		return TrimNum(q) + "×"
+	}
+	return TrimNum(q) + " " + unit
+}
+
+// UnitLabel is the small caps label under a big quantity: PC/PCS, or the unit.
+func UnitLabel(q float64, unit string) string {
+	if isPieces(unit) {
+		if q == 1 {
+			return "PC"
+		}
+		return "PCS"
+	}
+	return strings.ToUpper(unit)
+}

@@ -56,6 +56,7 @@ func (s *Server) savePart(w http.ResponseWriter, r *http.Request, p *store.Part)
 	p.MPN = strings.TrimSpace(r.FormValue("mpn"))
 	p.Manufacturer = strings.TrimSpace(r.FormValue("manufacturer"))
 	p.Notes = r.FormValue("notes")
+	p.Unit = strings.TrimSpace(r.FormValue("unit"))
 	p.UnitPrice = parseOptFloat(r.FormValue("unit_price"))
 	p.PartDBID = parseOptInt(r.FormValue("partdb_id"))
 	if p.Name == "" {

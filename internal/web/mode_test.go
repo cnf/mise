@@ -295,3 +295,63 @@ func TestAddPartCreatesWhenMissing(t *testing.T) {
 		t.Errorf("want 3 lines added, got %d", n)
 	}
 }
+
+// A part sold by length keeps its unit through gather, and the quantity
+// multiplies through a sub-assembly: 2 harnesses x 40 cm = 80 cm.
+func TestPartUnitThroughGather(t *testing.T) {
+	db, ids := mkFixture(t)
+	wire, err := store.UpsertPart(db, &store.Part{Name: "Wire x", Kind: "wire", Unit: "cm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := store.GetPart(db, ids["bolt"]); p.Unit != "pcs" {
+		t.Errorf("default unit = %q, want pcs", p.Unit)
+	}
+	harness, _ := store.UpsertAssembly(db, &store.Assembly{Name: "Harness"})
+	if _, err := store.AddLine(db, &store.Line{AssemblyID: harness, ItemType: "part", PartID: &wire, Qty: 40}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddLine(db, &store.Line{AssemblyID: ids["frame"], ItemType: "assembly", ChildAssemblyID: &harness, Qty: 2}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := bom.Gather(db, ids["frame"], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range g.Total {
+		if p.PartID == wire {
+			found = true
+			if p.Qty != 80 || p.Unit != "cm" {
+				t.Errorf("wire = %v %q, want 80 cm", p.Qty, p.Unit)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("wire missing from the gather")
+	}
+	// the summary counts the wire as one component, not 80
+	srv, _ := New(db)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path0(ids), nil))
+	want := 0
+	for _, p := range g.Total {
+		if isPieces(p.Unit) {
+			want += int(p.Qty)
+		} else {
+			want++
+		}
+	}
+	if !strings.Contains(rec.Body.String(), "<b>"+strconv.Itoa(want)+"</b><span class=\"muted small\">components") {
+		t.Errorf("component count should be %d (wire counted once)", want)
+	}
+	if got := QtyU(80, "cm"); got != "80 cm" {
+		t.Errorf("QtyU = %q", got)
+	}
+	if got := QtyU(4, "pcs"); got != "4×" {
+		t.Errorf("QtyU pieces = %q", got)
+	}
+	if got := TrimNum(0.1 + 0.2); got != "0.3" {
+		t.Errorf("TrimNum float noise: %q", got)
+	}
+}
