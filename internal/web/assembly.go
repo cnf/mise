@@ -163,8 +163,10 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 		}
 		// Mutations return to the mode you were in, so editing does not bounce
 		// you out into read mode mid-task.
+		// The forms post to the bare URL, so the mode rides in _back (?edit=1),
+		// not in this request's query string.
 		target := "/assemblies/" + strconv.FormatInt(id, 10)
-		if edit {
+		if edit || strings.HasSuffix(r.FormValue("_back"), "?edit=1") {
 			target += "?edit=1"
 		}
 		http.Redirect(w, r, target, http.StatusSeeOther)

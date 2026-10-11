@@ -2,6 +2,10 @@ package web
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -209,3 +213,38 @@ func TestPropagateModeReachesSubManuals(t *testing.T) {
 		t.Errorf("sub-manual back-link = %q, want the parent's", ref.Back)
 	}
 }
+
+// Adding a part posts to the bare assembly URL, so edit mode survives only if
+// the handler honours _back. A regression here drops you into read mode after
+// every add.
+func TestAssemblyMutationStaysInEditMode(t *testing.T) {
+	db, ids := mkFixture(t)
+	srv, err := New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+	post := func(back string) string {
+		form := url.Values{"_action": {"add_part"}, "part_id": {strconv.FormatInt(ids["bolt"], 10)}, "qty": {"1"}}
+		if back != "" {
+			form.Set("_back", back)
+		}
+		path := "/assemblies/" + strconv.FormatInt(ids["frame"], 10)
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		return rec.Header().Get("Location")
+	}
+	if loc := post(path0(ids) + "?edit=1"); !strings.HasSuffix(loc, "?edit=1") {
+		t.Errorf("add from edit mode redirected to %q, want ?edit=1", loc)
+	}
+	if loc := post(""); strings.Contains(loc, "edit") {
+		t.Errorf("add from read mode redirected to %q, want no edit", loc)
+	}
+}
+
+func path0(ids map[string]int64) string { return "/assemblies/" + strconv.FormatInt(ids["frame"], 10) }
