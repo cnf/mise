@@ -248,3 +248,50 @@ func TestAssemblyMutationStaysInEditMode(t *testing.T) {
 }
 
 func path0(ids map[string]int64) string { return "/assemblies/" + strconv.FormatInt(ids["frame"], 10) }
+
+// Searching for a part that does not exist creates it from the add box; an
+// existing name is reused, not duplicated.
+func TestAddPartCreatesWhenMissing(t *testing.T) {
+	db, ids := mkFixture(t)
+	srv, _ := New(db)
+	h := srv.Handler()
+	post := func(f url.Values) {
+		f.Set("_action", "add_part")
+		f.Set("_back", path0(ids)+"?edit=1")
+		req := httptest.NewRequest(http.MethodPost, path0(ids), strings.NewReader(f.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+	}
+	count := func() int { p, _ := store.ListParts(db, ""); return len(p) }
+	before := count()
+	post(url.Values{"new_part_name": {"Brand new nut"}, "new_part_kind": {"fastener"}, "qty": {"4"}})
+	if count() != before+1 {
+		t.Fatal("part was not created")
+	}
+	ps, _ := store.ListParts(db, "Brand new nut")
+	if len(ps) != 1 || ps[0].Kind != "fastener" {
+		t.Fatalf("created part wrong: %+v", ps)
+	}
+	post(url.Values{"new_part_name": {"brand NEW nut"}, "new_part_kind": {"bogus"}, "qty": {"1"}})
+	if count() != before+1 {
+		t.Error("same name (any case) must reuse the existing part")
+	}
+	post(url.Values{"new_part_name": {"Odd"}, "new_part_kind": {"bogus"}, "qty": {"1"}})
+	if ps, _ := store.ListParts(db, "Odd"); len(ps) != 1 || ps[0].Kind != "other" {
+		t.Errorf("unknown kind should fall back to other: %+v", ps)
+	}
+	lines, _ := store.Lines(db, ids["frame"])
+	n := 0
+	for _, l := range lines {
+		if l.PartName == "Brand new nut" || l.PartName == "Odd" {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Errorf("want 3 lines added, got %d", n)
+	}
+}

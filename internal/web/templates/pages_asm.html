@@ -234,31 +234,40 @@
     <input type="hidden" name="_action" value="add_part">
     <input type="hidden" name="_back" value="{{.Back}}?edit=1">
     <input type="hidden" name="part_id" id="ap-id">
+    <input type="hidden" name="new_part_name" id="ap-new" disabled>
     <input id="ap-q" placeholder="search {{len .Parts}} parts…" autocomplete="off" style="width:26rem" aria-label="part">
+    <select name="new_part_kind" id="ap-kind" hidden title="kind of the new part" aria-label="kind of the new part">{{range .Kinds}}<option{{if eq . "other"}} selected{{end}}>{{.}}</option>{{end}}</select>
     <input name="qty" value="1" style="width:5rem" title="quantity" aria-label="quantity">
-    <button>Add part</button>
+    <button id="ap-go">Add part</button>
   </form>
   <div id="ap-list" class="hits" hidden>
     {{range .Parts}}<button type="button" class="hit" data-id="{{.ID}}"><span class="hn">{{.Name}}</span><span class="hm">{{.Kind}}</span></button>{{end}}
-    <div class="hit none" id="ap-none" hidden>No part matches.</div>
+    <button type="button" class="hit create" id="ap-create" hidden><span class="hn" id="ap-create-t"></span><span class="hm">new part</span></button>
   </div>
   <script>
   (()=>{
   const q=document.getElementById('ap-q'),id=document.getElementById('ap-id'),
-    list=document.getElementById('ap-list'),none=document.getElementById('ap-none'),
+    list=document.getElementById('ap-list'),mk=document.getElementById('ap-create'),
+    mkt=document.getElementById('ap-create-t'),nw=document.getElementById('ap-new'),
+    kind=document.getElementById('ap-kind'),go=document.getElementById('ap-go'),
     form=document.getElementById('addpart'),items=[...list.querySelectorAll('.hit[data-id]')];
-  const show=()=>{const t=q.value.trim().toLowerCase();let n=0;
-    items.forEach(b=>{const ok=!t||b.textContent.toLowerCase().includes(t);b.hidden=!ok;if(ok)n++});
-    none.hidden=n>0;list.hidden=false};
-  const pick=b=>{id.value=b.dataset.id;q.value=b.querySelector('.hn').textContent;list.hidden=true;q.setCustomValidity('')};
+  const clearNew=()=>{nw.disabled=true;nw.value='';kind.hidden=true;go.textContent='Add part'};
+  const show=()=>{const t=q.value.trim(),l=t.toLowerCase();let exact=false;
+    items.forEach(b=>{const ok=!l||b.textContent.toLowerCase().includes(l);b.hidden=!ok;
+      if(b.querySelector('.hn').textContent.toLowerCase()===l)exact=true});
+    mk.hidden=!t||exact;mkt.textContent='+ Create \u201c'+t+'\u201d';list.hidden=false};
+  const pick=b=>{clearNew();id.value=b.dataset.id;q.value=b.querySelector('.hn').textContent;list.hidden=true;q.setCustomValidity('')};
+  const create=()=>{id.value='';nw.value=q.value.trim();nw.disabled=false;kind.hidden=false;
+    go.textContent='Create & add';list.hidden=true;q.setCustomValidity('')};
   q.addEventListener('focus',show);
-  q.addEventListener('input',()=>{id.value='';q.setCustomValidity('');show()});
+  q.addEventListener('input',()=>{id.value='';clearNew();q.setCustomValidity('');show()});
   q.addEventListener('keydown',e=>{
-    if(e.key==='Enter'&&!id.value){e.preventDefault();const f=items.find(b=>!b.hidden);if(f)pick(f)}
+    if(e.key==='Enter'&&!id.value&&nw.disabled){e.preventDefault();const f=items.find(b=>!b.hidden);if(f)pick(f);else if(q.value.trim())create()}
     if(e.key==='Escape')list.hidden=true});
   items.forEach(b=>b.addEventListener('click',()=>pick(b)));
+  mk.addEventListener('click',create);
   document.addEventListener('click',e=>{if(!list.contains(e.target)&&e.target!==q)list.hidden=true});
-  form.addEventListener('submit',e=>{if(!id.value){e.preventDefault();q.setCustomValidity('Pick a part from the list');q.reportValidity();q.focus();show()}});
+  form.addEventListener('submit',e=>{if(!id.value&&nw.disabled){e.preventDefault();q.setCustomValidity('Pick a part, or create a new one');q.reportValidity();q.focus();show()}});
   })();
   </script>
 
