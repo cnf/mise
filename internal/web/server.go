@@ -81,6 +81,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/images/", s.imageByID)
 	mux.HandleFunc("/documents/", s.documentByID)
 	mux.HandleFunc("/assets/model-viewer.min.js", s.modelViewerJS)
+	mux.HandleFunc("/assets/model-env.png", s.modelEnvPNG)
 	return mux
 }
 

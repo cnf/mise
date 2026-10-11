@@ -105,7 +105,9 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
 {{range $i, $s := .Steps}}
 <div class="step">
   <div class="stepnum">{{inc $i}}</div>
-  <div class="stepbody">
+  {{$media := or $s.Images (and $s.Document $s.Document.IsModel)}}
+  <div class="stepbody{{if $media}} sbs{{end}}">
+    <div class="steptxt">
     <div class="steptitle">
       {{if $s.Title}}{{$s.Title}}{{else}}<span class="muted">untitled</span>{{end}}
     </div>
@@ -115,8 +117,17 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
       {{if eq $s.ItemType "document"}}<span class="tag">{{if $s.Document}}{{if $s.Document.IsModel}}3D model{{else}}board layout{{end}}{{else}}document{{end}}</span>{{end}}
       {{if eq $s.ItemType "note"}}<span class="tag">note</span>{{end}}
     </div>
+    {{if $s.Needs}}
+    <div class="needs"><div class="muted small">You will need</div>
+      <ul>{{range $s.Needs}}<li><span class="nq">{{trimNum .Qty}}×</span> {{.Name}}{{if ne .Qty .LineQty}} <span class="muted small">(of {{trimNum .LineQty}})</span>{{end}}
+        {{if $edit}}<form method="post" action="/steps/{{$s.ID}}" class="inline"><input type="hidden" name="_back" value="{{$back}}"><input type="hidden" name="_action" value="need_remove"><input type="hidden" name="line_id" value="{{.LineID}}"><button class="x" title="remove">×</button></form>{{end}}
+      </li>{{end}}</ul>
+    </div>
+    {{end}}
     {{if $s.Body}}<div class="steptext">{{$s.Body}}</div>{{end}}
+    </div>
 
+    <div class="stepmedia">
     {{if eq $s.ItemType "document"}}
       {{if $s.Document}}
         {{if $edit}}
@@ -137,7 +148,8 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
         {{end}}
         {{if $s.Document.IsModel}}
           {{if not $edit}}<p class="muted small">▸ {{$s.Document.Filename}}</p>{{end}}
-          <model-viewer class="model" src="/documents/{{$s.Document.ID}}" alt="{{$s.Title}}" camera-controls touch-action="pan-y" shadow-intensity="0.6" exposure="1.0"></model-viewer>
+          <p class="small"><a href="/documents/{{$s.Document.ID}}" download="{{$s.Document.Filename}}">⤓ Download {{$s.Document.Filename}}</a></p>
+          <model-viewer class="model" src="/documents/{{$s.Document.ID}}{{if $s.Document.IsMesh}}/model.glb{{end}}" alt="{{$s.Title}}" camera-controls touch-action="pan-y" environment-image="/assets/model-env.png" shadow-intensity="1" shadow-softness="0.6" exposure="1.0"></model-viewer>
         {{else}}
           {{if not $edit}}<p class="muted small">▸ {{$s.Document.Filename}}</p>{{end}}
           <div class="ibomwrap">
@@ -155,7 +167,7 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
           <input type="file" name="document" required>
           <button class="ghost small">attach board or model</button>
         </form>
-        <p class="muted small">an InteractiveHtmlBom export, or a glTF binary (.glb) exported from FreeCAD</p>
+        <p class="muted small">an InteractiveHtmlBom export, or a 3D model (.glb, .stl or .3mf)</p>
       {{else}}
         <p class="muted small">no board or model attached yet</p>
       {{end}}
@@ -174,6 +186,7 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
       {{end}}
     </figure>
     {{end}}
+    </div>
 
     {{if $s.Reference}}
       {{if $s.Reference.Loop}}
@@ -214,7 +227,16 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
       </form>
     </div>
 
-    {{if eq $s.ItemType "note"}}
+    {{if $.Lines}}
+    <form method="post" action="/steps/{{$s.ID}}" class="inline small">
+      <input type="hidden" name="_back" value="{{$back}}">
+      <input type="hidden" name="_action" value="need_add">
+      <select name="line_id">{{range $.Lines}}<option value="{{.ID}}">{{.Name}}{{if ne .Qty 1.0}} ({{trimNum .Qty}}×){{end}}</option>{{end}}</select>
+      <input name="qty" type="number" min="0" step="any" placeholder="all" title="how many this step uses; blank = all of the line" style="width:5rem">
+      <button class="ghost small">add to “you will need”</button>
+    </form>
+    {{end}}
+    {{if or (eq $s.ItemType "note") (eq $s.ItemType "document")}}
     <form method="post" action="/steps/{{$s.ID}}" class="small">
       <input type="hidden" name="_back" value="{{$back}}">
       <input type="hidden" name="_action" value="update">

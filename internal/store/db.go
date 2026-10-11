@@ -253,6 +253,23 @@ UPDATE part SET
   manufacturer = COALESCE(json_extract(attrs, '$.manufacturer'), '')
 WHERE json_valid(attrs);
 `},
+
+	// 006 lets a manual step list the assembly lines it needs ("you will need
+	// these for this step"). It points at the line, not a copy, so the quantity
+	// and name follow the assembly; removing the line removes the mention.
+	{"006_step_lines", `
+CREATE TABLE IF NOT EXISTS step_line (
+  step_id INTEGER NOT NULL REFERENCES manual_step(id) ON DELETE CASCADE,
+  line_id INTEGER NOT NULL REFERENCES assembly_line(id) ON DELETE CASCADE,
+  PRIMARY KEY (step_id, line_id)
+);
+`},
+
+	// 007 lets a step need only some of a line ("2 of the 4 bolts"). NULL means
+	// the whole line, so existing picks are unchanged.
+	{"007_step_line_qty", `
+ALTER TABLE step_line ADD COLUMN qty REAL;
+`},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any

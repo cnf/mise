@@ -182,6 +182,17 @@ func Lines(db *sql.DB, assemblyID int64) ([]Line, error) {
 	return out, nil
 }
 
+// Name is the line's display name: the part, sub-assembly or slot it stands for.
+func (l Line) Name() string {
+	switch l.ItemType {
+	case "part":
+		return l.PartName
+	case "assembly":
+		return l.ChildName
+	}
+	return l.SlotName
+}
+
 func AddLine(db *sql.DB, l *Line) (int64, error) {
 	var maxSort sql.NullInt64
 	if err := db.QueryRow(`SELECT MAX(sort) FROM assembly_line WHERE assembly_id=?`, l.AssemblyID).Scan(&maxSort); err != nil {
