@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 
+	"example.com/cnf/mise/internal/md"
 	"example.com/cnf/mise/internal/partdb"
 )
 
@@ -42,6 +43,7 @@ func funcMap() template.FuncMap {
 	return template.FuncMap{
 		"trimNum":    TrimNum,
 		"qtyU":       QtyU,
+		"md":         md.Render,
 		"rotActions": func() map[string]string { return map[string]string{"rotate_ccw": "↺", "rotate_cw": "↻"} },
 		"isPcs":      isPieces,
 		"unitLabel":  UnitLabel,

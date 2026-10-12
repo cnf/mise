@@ -181,7 +181,7 @@ let t;q.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(async()=>{
   {{if .Part.VendorURL}}<p><a href="{{.Part.VendorURL}}" target="_blank" rel="noopener">vendor page</a></p>{{end}}
   {{if .Part.DatasheetURL}}<p><a href="{{.Part.DatasheetURL}}" target="_blank" rel="noopener">datasheet</a></p>{{end}}
   {{if .Part.Attrs}}{{if ne .Part.Attrs "{}"}}<h3>Board data</h3><pre class="small muted">{{.Part.Attrs}}</pre>{{end}}{{end}}
-  {{if .Part.Notes}}<h3>Notes</h3><p>{{.Part.Notes}}</p>{{end}}
+  {{if .Part.Notes}}<h3>Notes</h3><div class="steptext">{{md .Part.Notes}}</div>{{end}}
   {{if not (or .Part.VendorURL .Part.DatasheetURL .Part.Notes .Part.MPN .Part.Manufacturer)}}<p class="muted small">No MPN, vendor link or notes yet.</p>{{end}}
   </div>
 </div>
