@@ -15,5 +15,20 @@ const fit=d=>{const i=d.querySelector('img');if(!i.naturalWidth)return;
   const w=i.naturalWidth,h=i.naturalHeight,cw=d.parentElement.clientWidth||w,maxH=352;
   const k=Math.min(1,cw/h,maxH/w);   /* turned: visual size is h x w */
   d.style.width=h*k+'px';d.style.height=w*k+'px';i.style.width=w*k+'px';i.style.height=h*k+'px'};
+/* 3D models zoom on Ctrl+scroll (or trackpad pinch, which arrives as Ctrl+wheel);
+   a plain scroll goes to the page, so landing on a model doesn't stop scrolling.
+   Capture phase on the host: it runs before model-viewer's own wheel handling. */
+document.querySelectorAll('model-viewer').forEach(m=>m.addEventListener('wheel',e=>{
+  if(e.ctrlKey){e.preventDefault();return}   /* also stops the browser's page zoom */
+  e.stopImmediatePropagation();
+},{capture:true,passive:false}));
 document.querySelectorAll('.rot').forEach(d=>{const i=d.querySelector('img');
   i.complete?fit(d):i.addEventListener('load',()=>fit(d))});
+
+/* 3D models zoom on Ctrl+scroll (a trackpad pinch arrives as Ctrl+wheel); a plain
+   scroll goes to the page, so landing on a model no longer stops scrolling. The
+   capture-phase listener runs before the viewer's own wheel handling. */
+document.querySelectorAll('model-viewer').forEach(m=>m.addEventListener('wheel',e=>{
+  if(e.ctrlKey){e.preventDefault();return}   /* also stops the browser page zoom */
+  e.stopImmediatePropagation();
+},{capture:true,passive:false}));
