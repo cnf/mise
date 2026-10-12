@@ -355,3 +355,33 @@ func TestPartUnitThroughGather(t *testing.T) {
 		t.Errorf("TrimNum float noise: %q", got)
 	}
 }
+
+// Rotation is a stored quarter-turn count, applied on display; the image bytes
+// never change, and four turns come back to 0.
+func TestImageRotation(t *testing.T) {
+	db, ids := mkFixture(t)
+	stepID, _ := store.AddStep(db, &store.Step{AssemblyID: ids["frame"], ItemType: "note", Title: "photo"})
+	png := []byte("\x89PNG\r\n\x1a\n")
+	imgID, err := store.AddImage(db, stepID, "a.png", "image/png", png, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rot := func() int {
+		s, _ := store.GetStep(db, stepID)
+		return s.Images[0].Rotation
+	}
+	for i, want := range []int{90, 180, 270, 0} {
+		if err := store.RotateImage(db, imgID, 1); err != nil || rot() != want {
+			t.Fatalf("cw step %d: got %d want %d (%v)", i, rot(), want, err)
+		}
+	}
+	if err := store.RotateImage(db, imgID, -1); err != nil || rot() != 270 {
+		t.Errorf("ccw from 0 should be 270, got %d", rot())
+	}
+	if b, _, _ := store.ImageBytes(db, imgID); !bytes.Equal(b, png) {
+		t.Error("rotating must not touch the stored bytes")
+	}
+	if err := store.RotateImage(db, 99999, 1); err == nil {
+		t.Error("rotating a missing image should fail")
+	}
+}
