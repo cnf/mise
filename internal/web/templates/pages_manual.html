@@ -121,7 +121,7 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
       </li>{{end}}</ul>
     </div>
     {{end}}
-    {{if $s.Body}}<div class="steptext">{{$s.Body}}</div>{{end}}
+    {{if $s.Body}}<div class="steptext">{{md $s.Body}}</div>{{end}}
     </div>
 
     <div class="stepmedia">
