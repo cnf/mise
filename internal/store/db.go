@@ -276,6 +276,12 @@ ALTER TABLE step_line ADD COLUMN qty REAL;
 	{"008_part_unit", `
 ALTER TABLE part ADD COLUMN unit TEXT NOT NULL DEFAULT 'pcs';
 `},
+
+	// 009 rotates a photo without touching the stored file: the original bytes
+	// stay as uploaded and the rotation (0/90/180/270) is applied when shown.
+	{"009_image_rotation", `
+ALTER TABLE step_image ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0;
+`},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any

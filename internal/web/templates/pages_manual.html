@@ -172,7 +172,8 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
 
     {{range $s.Images}}
     <figure>
-      <img src="/images/{{.ID}}" alt="{{.Caption}}">
+      {{if or (eq .Rotation 90) (eq .Rotation 270)}}<div class="rot" data-rot="{{.Rotation}}"><img src="/images/{{.ID}}" alt="{{.Caption}}" style="transform:translate(-50%,-50%) rotate({{.Rotation}}deg)"></div>
+      {{else}}<img src="/images/{{.ID}}" alt="{{.Caption}}"{{if eq .Rotation 180}} style="transform:rotate(180deg)"{{end}}>{{end}}
       {{if .Caption}}<figcaption class="muted small">{{.Caption}}</figcaption>{{end}}
       {{if $edit}}
       <form method="post" action="/images/{{.ID}}">
@@ -180,6 +181,8 @@ document.addEventListener('fullscreenchange',()=>document.querySelectorAll('[dat
         <input type="hidden" name="_back" value="{{$back}}">
         <button class="danger small">remove image</button>
       </form>
+      {{$img := .ID}}
+      <span class="rotbar">{{range $a, $l := rotActions}}<form method="post" action="/images/{{$img}}" class="inline"><input type="hidden" name="_action" value="{{$a}}"><input type="hidden" name="_back" value="{{$back}}"><button class="ghost small" title="rotate {{if eq $a "rotate_cw"}}clockwise{{else}}counter-clockwise{{end}}">{{$l}}</button></form>{{end}}</span>
       {{end}}
     </figure>
     {{end}}

@@ -16,6 +16,9 @@ var templateFiles embed.FS
 //go:embed assets/model-viewer.min.js
 var modelViewerJSBytes []byte
 
+//go:embed assets/app.js
+var appJSBytes []byte
+
 // Server holds the shared dependencies every page handler needs: the database
 // and the parsed template set.
 type Server struct {
@@ -37,14 +40,15 @@ func New(db *sql.DB) (*Server, error) {
 // funcMap is the one template FuncMap; tests parse with it too.
 func funcMap() template.FuncMap {
 	return template.FuncMap{
-		"trimNum":   TrimNum,
-		"qtyU":      QtyU,
-		"isPcs":     isPieces,
-		"unitLabel": UnitLabel,
-		"price":     func(p *float64) string { return StrFmt(p) },
-		"mul":       func(p *float64, q float64) string { return MulFmt(p, q) },
-		"inc":       func(i int) int { return i + 1 },
-		"partdbTpl": func() string { return partdb.WebURL(0) },
+		"trimNum":    TrimNum,
+		"qtyU":       QtyU,
+		"rotActions": func() map[string]string { return map[string]string{"rotate_ccw": "↺", "rotate_cw": "↻"} },
+		"isPcs":      isPieces,
+		"unitLabel":  UnitLabel,
+		"price":      func(p *float64) string { return StrFmt(p) },
+		"mul":        func(p *float64, q float64) string { return MulFmt(p, q) },
+		"inc":        func(i int) int { return i + 1 },
+		"partdbTpl":  func() string { return partdb.WebURL(0) },
 		"partdbURL": func(id *int64) string {
 			if id == nil {
 				return ""
@@ -85,6 +89,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/documents/", s.documentByID)
 	mux.HandleFunc("/assets/model-viewer.min.js", s.modelViewerJS)
 	mux.HandleFunc("/assets/model-env.png", s.modelEnvPNG)
+	mux.HandleFunc("/assets/app.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(appJSBytes)
+	})
 	return mux
 }
 

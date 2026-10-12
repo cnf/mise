@@ -350,9 +350,19 @@ func (s *Server) imageByID(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		_ = r.ParseForm()
 		back := orDefault(r.FormValue("_back"), "/")
-		if r.FormValue("_action") == "delete" {
+		switch r.FormValue("_action") {
+		case "delete":
 			if err := store.DeleteImage(s.db, id); err != nil {
 				http.Error(w, err.Error(), 500)
+				return
+			}
+		case "rotate_cw", "rotate_ccw":
+			dir := 1
+			if r.FormValue("_action") == "rotate_ccw" {
+				dir = -1
+			}
+			if err := store.RotateImage(s.db, id, dir); err != nil {
+				http.Error(w, err.Error(), 404)
 				return
 			}
 		}

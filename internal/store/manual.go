@@ -74,6 +74,7 @@ type Image struct {
 	Mime     string `json:"mime"`
 	Caption  string `json:"caption"`
 	Size     int64  `json:"size"`
+	Rotation int    `json:"rotation"` // degrees clockwise, applied on display
 }
 
 // Need is an assembly line a step lists as required. Name and Qty come from the
@@ -336,7 +337,7 @@ func AddImage(db *sql.DB, stepID int64, filename, mime string, data []byte, capt
 }
 
 func stepImages(db *sql.DB, stepID int64) ([]Image, error) {
-	rows, err := db.Query(`SELECT id,step_id,sort,filename,mime,caption,size FROM step_image WHERE step_id=? ORDER BY sort, id`, stepID)
+	rows, err := db.Query(`SELECT id,step_id,sort,filename,mime,caption,size,rotation FROM step_image WHERE step_id=? ORDER BY sort, id`, stepID)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +345,7 @@ func stepImages(db *sql.DB, stepID int64) ([]Image, error) {
 	var out []Image
 	for rows.Next() {
 		var im Image
-		if err := rows.Scan(&im.ID, &im.StepID, &im.Sort, &im.Filename, &im.Mime, &im.Caption, &im.Size); err != nil {
+		if err := rows.Scan(&im.ID, &im.StepID, &im.Sort, &im.Filename, &im.Mime, &im.Caption, &im.Size, &im.Rotation); err != nil {
 			return nil, err
 		}
 		out = append(out, im)
@@ -468,4 +469,21 @@ func DocumentByID(db *sql.DB, id int64) (*Document, error) {
 		return nil, err
 	}
 	return &d, nil
+}
+
+// RotateImage turns an image a quarter turn: dir > 0 clockwise, otherwise
+// counter-clockwise. The stored bytes are never changed.
+func RotateImage(db *sql.DB, id int64, dir int) error {
+	d := 90
+	if dir <= 0 {
+		d = 270
+	}
+	res, err := db.Exec(`UPDATE step_image SET rotation = (rotation + ?) % 360 WHERE id=?`, d, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("image %d not found", id)
+	}
+	return nil
 }
