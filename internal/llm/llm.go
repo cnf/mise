@@ -1,5 +1,5 @@
 // Package llm is a minimal client for an OpenAI-compatible chat endpoint
-// (LiteLLM, llama.cpp, vLLM, OpenAI itself). It asks for JSON matching a
+// (Arbiter, llama.cpp, vLLM, OpenAI itself). It asks for JSON matching a
 // schema and returns the raw JSON text; callers decode it.
 package llm
 
@@ -15,7 +15,7 @@ import (
 )
 
 // Client talks to one model on one endpoint. URL is the API base, e.g.
-// "http://litellm:4000/v1"; "/chat/completions" is appended. Key is optional.
+// "http://host:port/v1"; "/chat/completions" is appended. Key is optional.
 type Client struct {
 	URL   string
 	Model string
@@ -29,7 +29,7 @@ func New(url, model, key string) *Client {
 	if url == "" || model == "" {
 		return nil
 	}
-	// "litellm:4000/v1" without a scheme makes Go read "litellm" as the
+	// "host:port/v1" without a scheme makes Go read "host" as the
 	// scheme and fail on the port; plain http is the common case on a LAN.
 	if !strings.Contains(url, "://") {
 		url = "http://" + url
