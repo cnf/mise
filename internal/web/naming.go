@@ -20,8 +20,10 @@ type namingRow struct {
 	Part     store.Part
 	Proposed string
 	Changed  bool
-	Clash    int  // other parts proposed under the same name; >0 = likely duplicate
-	Decided  bool // the user already answered this exact proposal
+	Clash    int    // other parts proposed under the same name; >0 = likely duplicate
+	Decided  bool   // the user already answered this exact proposal
+	Assisted bool   // proposed from the assistant's fields, not the rules
+	Note     string // the assistant's note on what it changed
 }
 
 // Pending is a row still waiting for an answer: it would change the name, has
@@ -61,6 +63,40 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 			s.mergeFromNaming(w, r, back)
 			return
 		}
+		sep := "?"
+		if strings.Contains(back, "?") {
+			sep = "&"
+		}
+		switch r.FormValue("_action") {
+		case "assist":
+			if s.assist == nil {
+				http.Error(w, "no assistant configured (start mise with -llm-url and -llm-model)", 400)
+				return
+			}
+			n, err := s.assistNaming(r, tmpl, asmID)
+			q := "assisted=" + strconv.Itoa(n)
+			if err != nil {
+				q += "&assist_error=" + url.QueryEscape(err.Error())
+			}
+			http.Redirect(w, r, back+sep+q, http.StatusSeeOther)
+			return
+		case "unassist":
+			rows, _, err := s.namingRowsFor(tmpl, asmID)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			for _, row := range rows {
+				if row.Assisted {
+					if err := store.ClearPartFields(s.db, row.Part.ID); err != nil {
+						http.Error(w, err.Error(), 500)
+						return
+					}
+				}
+			}
+			http.Redirect(w, r, back, http.StatusSeeOther)
+			return
+		}
 		rows, _, err := s.namingRowsFor(tmpl, asmID)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -75,10 +111,6 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 			}
 			http.Error(w, err.Error(), 500)
 			return
-		}
-		sep := "?"
-		if strings.Contains(back, "?") {
-			sep = "&"
 		}
 		http.Redirect(w, r, back+sep+"answered="+strconv.Itoa(n), http.StatusSeeOther)
 		return
@@ -104,6 +136,8 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 		"Template": tmpl, "Default": naming.DefaultTemplate, "Fields": naming.TemplateFields,
 		"Pending": pending, "Clashing": clashGroups(clashing), "Settled": settled, "Uncovered": uncovered,
 		"Answered": r.URL.Query().Get("answered"), "Merged": r.URL.Query().Get("merged"),
+		"HasAssistant": s.assist != nil, "Assisted": r.URL.Query().Get("assisted"),
+		"AssistErr": r.URL.Query().Get("assist_error"), "AnyAssisted": anyAssisted(rows),
 		"Imported": r.URL.Query().Get("imported"), "ImportErr": r.URL.Query().Get("ibom_step_error"),
 		"Assembly": (*store.Assembly)(nil),
 	}
@@ -207,6 +241,15 @@ func (s *Server) mergeFromNaming(w http.ResponseWriter, r *http.Request, back st
 	http.Redirect(w, r, back+sep+"merged="+strconv.Itoa(len(drop)+1), http.StatusSeeOther)
 }
 
+func anyAssisted(rows []namingRow) bool {
+	for _, r := range rows {
+		if r.Assisted {
+			return true
+		}
+	}
+	return false
+}
+
 // clashGroup is a set of parts proposed under the same name.
 type clashGroup struct {
 	Proposed string
@@ -255,34 +298,82 @@ func (s *Server) namingRowsFor(tmpl string, asmID int64) ([]namingRow, []store.P
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, uncovered := namingRows(parts, tmpl)
+	assisted, err := store.AllPartFields(s.db)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, uncovered := namingRows(parts, tmpl, assisted)
 	for i := range rows {
 		rows[i].Decided = decided[rows[i].Part.ID] == rows[i].Proposed
 	}
 	return rows, uncovered, nil
 }
 
+// boardAttrs is what an iBOM import stores in part.attrs.
+type boardAttrs struct {
+	Refs      []string `json:"refs"`
+	Value     string   `json:"value"`
+	Footprint string   `json:"footprint"`
+}
+
 // namingRows proposes a name for every part with board data, sorted so parts
-// proposed under the same name sit together.
-func namingRows(parts []store.Part, tmpl string) (rows []namingRow, uncovered []store.Part) {
+// proposed under the same name sit together. A part with stored assistant
+// fields is named from those instead of the rules.
+func namingRows(parts []store.Part, tmpl string, assisted map[int64]store.PartFields) (rows []namingRow, uncovered []store.Part) {
 	count := map[string]int{}
 	for _, p := range parts {
-		var a struct {
-			Refs      []string `json:"refs"`
-			Value     string   `json:"value"`
-			Footprint string   `json:"footprint"`
-		}
+		var a boardAttrs
 		if p.Kind != "electronic" || json.Unmarshal([]byte(p.Attrs), &a) != nil || a.Footprint == "" {
 			uncovered = append(uncovered, p)
 			continue
 		}
-		name := naming.Render(tmpl, naming.Extract(a.Refs, a.Value, a.Footprint))
-		rows = append(rows, namingRow{Part: p, Proposed: name, Changed: name != p.Name})
-		count[name]++
+		f := naming.Extract(a.Refs, a.Value, a.Footprint)
+		row := namingRow{Part: p}
+		if pf, ok := assisted[p.ID]; ok {
+			var af naming.Fields
+			if json.Unmarshal([]byte(pf.Fields), &af) == nil {
+				f, row.Assisted, row.Note = af, true, pf.Note
+			}
+		}
+		row.Proposed = naming.Render(tmpl, f)
+		row.Changed = row.Proposed != p.Name
+		rows = append(rows, row)
+		count[row.Proposed]++
 	}
 	for i := range rows {
 		rows[i].Clash = count[rows[i].Proposed] - 1
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Proposed < rows[j].Proposed })
 	return rows, uncovered
+}
+
+// assistNaming asks the assistant to read the fields of every part in scope
+// and stores its answers; the review list then shows the new proposals.
+func (s *Server) assistNaming(r *http.Request, tmpl string, asmID int64) (int, error) {
+	rows, _, err := s.namingRowsFor(tmpl, asmID)
+	if err != nil {
+		return 0, err
+	}
+	var in []naming.AskInput
+	var examples []string
+	for _, row := range rows {
+		var a boardAttrs
+		json.Unmarshal([]byte(row.Part.Attrs), &a)
+		in = append(in, naming.AskInput{
+			ID: row.Part.ID, Name: row.Part.Name, Refs: a.Refs, Value: a.Value, Footprint: a.Footprint,
+			MPN: row.Part.MPN, Manufacturer: row.Part.Manufacturer, Description: row.Part.Description,
+			Rules: naming.Extract(a.Refs, a.Value, a.Footprint),
+		})
+		if row.Decided && !row.Changed && len(examples) < 15 {
+			examples = append(examples, row.Part.Name)
+		}
+	}
+	got, askErr := naming.Ask(r.Context(), s.assist, tmpl, examples, in)
+	for id, sug := range got {
+		raw, _ := json.Marshal(sug.Fields)
+		if err := store.SetPartFields(s.db, id, string(raw), sug.Note); err != nil {
+			return 0, err
+		}
+	}
+	return len(got), askErr
 }

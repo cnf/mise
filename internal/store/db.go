@@ -321,6 +321,18 @@ CREATE TABLE IF NOT EXISTS name_decision (
   proposed TEXT NOT NULL
 );
 `, nil},
+
+	// 013 stores the naming fields the assistant read for a part (JSON of
+	// naming.Fields) and its one-line note on what it changed and why. When
+	// present they replace the rule-derived fields; the name still comes from
+	// the template, and still goes through review.
+	{"013_part_fields", `
+CREATE TABLE IF NOT EXISTS part_fields (
+  part_id INTEGER PRIMARY KEY REFERENCES part(id) ON DELETE CASCADE,
+  fields  TEXT NOT NULL,
+  note    TEXT NOT NULL DEFAULT ''
+);
+`, nil},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any

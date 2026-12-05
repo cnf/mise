@@ -14,11 +14,11 @@ import (
 // Fields are the facts a name is built from. Empty fields drop out of the
 // rendered name.
 type Fields struct {
-	Prefix  string // designator letters: R, C, D, LED, TP, SW, J, U, F
-	Value   string // canonical value with unit: "2.7kΩ", "100nF"
-	Rating  string // a voltage rating written next to the value: "50V"
-	MPN     string // a part number given as the value: "AP2112K-3.3"
-	Package string // short package: "0805", "SOT-23-5", "Keystone 5015"
+	Prefix  string `json:"prefix"`  // designator letters: R, C, D, LED, TP, SW, J, U, F
+	Value   string `json:"value"`   // canonical value with unit: "2.7kΩ", "100nF"
+	Rating  string `json:"rating"`  // a voltage rating written next to the value: "50V"
+	MPN     string `json:"mpn"`     // a part number given as the value: "AP2112K-3.3"
+	Package string `json:"package"` // short package: "0805", "SOT-23-5", "Keystone 5015"
 }
 
 // TemplateFields lists the placeholders a template may use, for the editor.
