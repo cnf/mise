@@ -1,61 +1,206 @@
 package web
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
 	"sort"
+	"strconv"
+	"strings"
 
 	"example.com/cnf/mise/internal/naming"
 	"example.com/cnf/mise/internal/store"
 )
 
-// namingRow is one part on the naming preview: what it is called now and what
-// the template would call it.
+// namingRow is one part on the naming page: what it is called now and what the
+// template would call it.
 type namingRow struct {
 	Part     store.Part
 	Proposed string
 	Changed  bool
-	Clash    int // other parts proposed under the same name; >0 = likely duplicate
+	Clash    int  // other parts proposed under the same name; >0 = likely duplicate
+	Decided  bool // the user already answered this exact proposal
 }
 
-// namingPreview shows, for every part a board import created, the name the
-// current template would give it. It writes nothing but the template: renaming
-// is a later, reviewed step. Parts without board data (made by hand, or not
-// electronic) are listed apart, because no rule covers them yet.
-func (s *Server) namingPreview(w http.ResponseWriter, r *http.Request) {
+// Pending is a row still waiting for an answer: it would change the name, has
+// not been answered, and does not collide (a collision is a merge, not a
+// rename — names are unique, so only one of the group could take it).
+func (r namingRow) Pending() bool { return r.Changed && !r.Decided && r.Clash == 0 }
+
+// namingPage is the review list. GET shows every imported part with its
+// proposed name; POST either saves the template or applies the answers. With
+// ?assembly=N it covers only that assembly's parts (the import lands here).
+func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 	const kind = "electronic"
-	if r.Method == http.MethodPost {
-		if err := store.SetNameTemplate(s.db, kind, r.FormValue("template")); err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		http.Redirect(w, r, "/parts/naming", http.StatusSeeOther)
-		return
-	}
+	asmID, _ := strconv.ParseInt(r.URL.Query().Get("assembly"), 10, 64)
 	tmpl, err := store.NameTemplate(s.db, kind, naming.DefaultTemplate)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	parts, err := store.ListParts(s.db, "")
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		back := "/parts/naming"
+		if asmID != 0 {
+			back += "?assembly=" + strconv.FormatInt(asmID, 10)
+		}
+		if r.FormValue("_action") == "template" {
+			if err := store.SetNameTemplate(s.db, kind, r.FormValue("template")); err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			http.Redirect(w, r, back, http.StatusSeeOther)
+			return
+		}
+		rows, _, err := s.namingRowsFor(tmpl, asmID)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		n, err := applyNameAnswers(s.db, rows, r.Form)
+		if err != nil {
+			var taken *store.NameTakenError
+			if errors.As(err, &taken) {
+				http.Error(w, err.Error(), 409)
+				return
+			}
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		sep := "?"
+		if strings.Contains(back, "?") {
+			sep = "&"
+		}
+		http.Redirect(w, r, back+sep+"answered="+strconv.Itoa(n), http.StatusSeeOther)
+		return
+	}
+
+	rows, uncovered, err := s.namingRowsFor(tmpl, asmID)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	rows, uncovered := namingRows(parts, tmpl)
-	clashes, changed := 0, 0
+	var pending, clashing, settled []namingRow
 	for _, row := range rows {
-		if row.Clash > 0 {
-			clashes++
-		}
-		if row.Changed {
-			changed++
+		switch {
+		case row.Pending():
+			pending = append(pending, row)
+		case row.Clash > 0:
+			clashing = append(clashing, row)
+		default:
+			settled = append(settled, row)
 		}
 	}
-	s.render(w, "naming.html", map[string]any{
+	data := map[string]any{
 		"Template": tmpl, "Default": naming.DefaultTemplate, "Fields": naming.TemplateFields,
-		"Rows": rows, "Uncovered": uncovered, "Changed": changed, "Clashes": clashes,
-	})
+		"Pending": pending, "Clashing": clashing, "Settled": settled, "Uncovered": uncovered,
+		"Answered": r.URL.Query().Get("answered"),
+		"Imported": r.URL.Query().Get("imported"), "ImportErr": r.URL.Query().Get("ibom_step_error"),
+		"Assembly": (*store.Assembly)(nil),
+	}
+	if asmID != 0 {
+		a, err := store.GetAssembly(s.db, asmID)
+		if err != nil || a == nil {
+			http.NotFound(w, r)
+			return
+		}
+		data["Assembly"] = a
+	}
+	s.render(w, "naming.html", data)
+}
+
+// applyNameAnswers applies the posted answers to pending rows, in one
+// transaction. Per row the form carries ans_<id> = accept | keep (or nothing)
+// and name_<id> = the name to accept, possibly edited. A row with no answer
+// but an edited name counts as accepted: typing a name and losing it on
+// "apply" would be a trap. _action=accept_rest / keep_rest answers only the
+// rows still unanswered, so marking the exceptions and then taking the rest
+// is one pass; a row's own answer always wins.
+func applyNameAnswers(db *sql.DB, rows []namingRow, form url.Values) (int, error) {
+	rest := form.Get("_action")
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	n := 0
+	for _, row := range rows {
+		if !row.Pending() {
+			continue
+		}
+		id := strconv.FormatInt(row.Part.ID, 10)
+		ans := form.Get("ans_" + id)
+		name := strings.TrimSpace(form.Get("name_" + id))
+		if ans == "" && name != "" && name != row.Proposed {
+			ans = "accept"
+		}
+		if ans == "" {
+			switch rest {
+			case "accept_rest":
+				ans = "accept"
+			case "keep_rest":
+				ans = "keep"
+			}
+		}
+		switch ans {
+		case "accept":
+			if name == "" {
+				name = row.Proposed
+			}
+			err = store.DecideName(tx, row.Part.ID, row.Proposed, name)
+		case "keep":
+			err = store.DecideName(tx, row.Part.ID, row.Proposed, "")
+		default:
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		n++
+	}
+	return n, tx.Commit()
+}
+
+// namingRowsFor loads the parts (all, or one assembly's direct part lines)
+// and proposes names for them.
+func (s *Server) namingRowsFor(tmpl string, asmID int64) ([]namingRow, []store.Part, error) {
+	parts, err := store.ListParts(s.db, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	if asmID != 0 {
+		lines, err := store.Lines(s.db, asmID)
+		if err != nil {
+			return nil, nil, err
+		}
+		on := map[int64]bool{}
+		for _, l := range lines {
+			if l.PartID != nil {
+				on[*l.PartID] = true
+			}
+		}
+		kept := parts[:0]
+		for _, p := range parts {
+			if on[p.ID] {
+				kept = append(kept, p)
+			}
+		}
+		parts = kept
+	}
+	decided, err := store.NameDecisions(s.db)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, uncovered := namingRows(parts, tmpl)
+	for i := range rows {
+		rows[i].Decided = decided[rows[i].Part.ID] == rows[i].Proposed
+	}
+	return rows, uncovered, nil
 }
 
 // namingRows proposes a name for every part with board data, sorted so parts

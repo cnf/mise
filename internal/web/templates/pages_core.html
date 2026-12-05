@@ -90,46 +90,80 @@
 
 
 {{define "naming.html"}}{{template "head" .}}
-<div class="crumb"><a href="/parts">Parts</a> › Naming</div>
-<h1>Part naming</h1>
-<p class="lede">What the current template would call each imported part. This page renames nothing: it is for judging the scheme. Labels from the board (GND, Boot, UART) are not part of a part's identity and are left out.</p>
+<div class="crumb"><a href="/parts">Parts</a> › {{if .Assembly}}<a href="/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a> › {{end}}Naming</div>
+<h1>{{if .Assembly}}Name the parts of {{.Assembly.Name}}{{else}}Part naming{{end}}</h1>
+{{if .Imported}}<p class="ok small">imported {{.Imported}} components from the board{{if .Assembly}} — <a href="/assemblies/{{.Assembly.ID}}">go to the assembly</a>{{end}}.</p>{{end}}
+{{if .ImportErr}}<p class="warn small">the board was imported, but its layout could not be attached to the manual: {{.ImportErr}}</p>{{end}}
+{{if .Answered}}<p class="ok small">{{.Answered}} name{{if ne .Answered "1"}}s{{end}} answered.</p>{{end}}
+<p class="lede">Proposed names from the template below. Nothing changes until you press a button. Mark only the exceptions, then take the rest: typing in a name accepts it as typed. Board labels (GND, Boot, UART) name a net, not the part, so they are left out. A name you kept or edited is asked again only if a template change proposes something different.</p>
 
-<div class="card panel"><div class="pad">
-<form method="post" action="/parts/naming">
-  <div class="row"><label>Electronic parts</label>
-    <input name="template" value="{{.Template}}" style="width:28rem"></div>
-  <div class="row"><label></label><span class="muted small">Fields: {{range $i, $f := .Fields}}{{if $i}} {{end}}<code>{{"{"}}{{$f}}{{"}"}}</code>{{end}}. Empty fields drop out. Blank restores the default, <code>{{.Default}}</code>.</span></div>
-  <div class="row"><label></label><span><button>Save template</button></span></div>
-</form>
-</div></div>
-
-<div class="cards">
-  <div class="card"><div class="pad"><b>{{len .Rows}}</b> <span class="muted small">imported parts</span></div></div>
-  <div class="card"><div class="pad"><b>{{.Changed}}</b> <span class="muted small">would change</span></div></div>
-  <div class="card"><div class="pad"><b class="{{if .Clashes}}warn{{end}}">{{.Clashes}}</b> <span class="muted small">share a name — likely duplicates</span></div></div>
+{{if .Pending}}
+<form method="post">
+<div class="card panel">
+  <div class="hd2"><h2>To review</h2><span class="n">{{len .Pending}}</span></div>
+  <table>
+  <tr><th>Now</th><th>Proposed (editable)</th><th>Answer</th></tr>
+  {{range .Pending}}
+  <tr>
+    <td class="small muted"><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td>
+    <td><input name="name_{{.Part.ID}}" value="{{.Proposed}}" style="width:22rem"></td>
+    <td class="small">
+      <label><input type="radio" name="ans_{{.Part.ID}}" value="accept"> accept</label>
+      <label><input type="radio" name="ans_{{.Part.ID}}" value="keep"> keep as is</label>
+    </td>
+  </tr>
+  {{end}}
+  </table>
+  <div class="pad">
+    <button name="_action" value="accept_rest">Accept the rest</button>
+    <button class="ghost" name="_action" value="keep_rest">Keep the rest as is</button>
+    <button class="ghost" name="_action" value="apply">Apply marked only</button>
+    <span class="muted small">Rows you marked or edited keep your answer either way.</span>
+  </div>
 </div>
+</form>
+{{else}}<p class="muted">Nothing to review.</p>{{end}}
 
-{{if .Rows}}
-<div class="card panel"><table>
-<tr><th>Proposed</th><th>Now</th><th></th></tr>
-{{range .Rows}}
-<tr>
-  <td>{{.Proposed}}</td>
-  <td class="small {{if .Changed}}muted{{end}}"><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td>
-  <td class="num small">{{if .Clash}}<span class="warn">same as {{.Clash}} other{{if gt .Clash 1}}s{{end}}</span>{{else if not .Changed}}<span class="muted">unchanged</span>{{end}}</td>
-</tr>
+{{if .Clashing}}
+<div class="card panel">
+  <div class="hd2"><h2>Same name — likely duplicates</h2><span class="n">{{len .Clashing}}</span></div>
+  <div class="pad muted small">These would all get the same name. Part names are unique, so they need merging into one part rather than renaming; that is the next step to be built.</div>
+  <table>
+  {{range .Clashing}}<tr><td>{{.Proposed}}</td><td class="small muted"><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td></tr>{{end}}
+  </table>
+</div>
 {{end}}
-</table></div>
+
+<details class="card panel">
+  <summary class="hd2"><h2>Name template</h2><span class="r muted small">{{.Template}}</span></summary>
+  <div class="pad">
+  <form method="post">
+    <div class="row"><label>Electronic parts</label>
+      <input name="template" value="{{.Template}}" style="width:28rem"></div>
+    <div class="row"><label></label><span class="muted small">Fields: {{range $i, $f := .Fields}}{{if $i}} {{end}}<code>{{"{"}}{{$f}}{{"}"}}</code>{{end}}. Empty fields drop out. Blank restores the default, <code>{{.Default}}</code>.</span></div>
+    <div class="row"><label></label><span><button name="_action" value="template">Save template</button></span></div>
+  </form>
+  </div>
+</details>
+
+{{if .Settled}}
+<details class="card panel">
+  <summary class="hd2"><h2>Settled</h2><span class="n">{{len .Settled}}</span><span class="r muted small">show</span></summary>
+  <table>
+  {{range .Settled}}<tr><td><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td>
+    <td class="small muted">{{if .Changed}}kept; proposed “{{.Proposed}}”{{else}}matches the template{{end}}</td></tr>{{end}}
+  </table>
+</details>
 {{end}}
 
 {{if .Uncovered}}
-<div class="card panel">
-  <div class="hd2"><h2>Not covered yet</h2><span class="n">{{len .Uncovered}}</span></div>
-  <div class="pad muted small">No board data to name these from (made by hand, or not electronic). Rules or the assistant will cover them later.</div>
+<details class="card panel">
+  <summary class="hd2"><h2>Not covered yet</h2><span class="n">{{len .Uncovered}}</span><span class="r muted small">show</span></summary>
+  <div class="pad muted small">No board data to name these from (made by hand, or not electronic). The assistant will cover them later.</div>
   <table>
   {{range .Uncovered}}<tr><td><a href="/parts/{{.ID}}">{{.Name}}</a></td><td><span class="tag">{{.Kind}}</span></td></tr>{{end}}
   </table>
-</div>
+</details>
 {{end}}
 {{template "foot" .}}{{end}}
 

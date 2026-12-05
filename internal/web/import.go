@@ -67,7 +67,9 @@ func (s *Server) ibomImport(w http.ResponseWriter, r *http.Request) {
 			stepNote = "&ibom_step_error=" + url.QueryEscape(err.Error())
 			log.Printf("ibom import %d: could not attach the layout to the manual: %v", id, err)
 		}
-		http.Redirect(w, r, "/assemblies/"+strconv.FormatInt(id, 10)+"?imported="+strconv.Itoa(n)+stepNote, http.StatusSeeOther)
+		// Land on the naming review for this board, so the generated names
+		// are answered while the import is fresh in mind.
+		http.Redirect(w, r, "/parts/naming?assembly="+strconv.FormatInt(id, 10)+"&imported="+strconv.Itoa(n)+stepNote, http.StatusSeeOther)
 		return
 	}
 	s.render(w, "ibom_import.html", map[string]any{})
