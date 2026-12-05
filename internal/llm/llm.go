@@ -69,6 +69,9 @@ func (c *Client) JSON(ctx context.Context, system, user, schemaName string, sche
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
+	// one session per day, so a gateway UI groups mise's calls instead of
+	// listing each batch on its own
+	req.Header.Set("X-Session-Id", "mise_"+time.Now().Format("20060102"))
 	if c.Key != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Key)
 	}
