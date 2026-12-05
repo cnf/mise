@@ -4,6 +4,7 @@
 package llm
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -41,6 +42,10 @@ func New(url, model, key string) *Client {
 // JSON sends a system and user message and returns the model's answer, which
 // the endpoint is asked to constrain to schema (a JSON Schema object). Code
 // fences some models wrap around JSON are stripped.
+//
+// The reply is streamed: gateways (Arbiter among them) cap how long they wait
+// for a whole non-streamed body, and a batch of parts takes longer than that.
+// A streamed reply keeps tokens flowing, so only the client timeout applies.
 func (c *Client) JSON(ctx context.Context, system, user, schemaName string, schema any) (string, error) {
 	body, err := json.Marshal(map[string]any{
 		"model": c.Model,
@@ -48,6 +53,7 @@ func (c *Client) JSON(ctx context.Context, system, user, schemaName string, sche
 			{"role": "system", "content": system},
 			{"role": "user", "content": user},
 		},
+		"stream":      true,
 		"temperature": 0,
 		"response_format": map[string]any{
 			"type":        "json_schema",
@@ -62,6 +68,7 @@ func (c *Client) JSON(ctx context.Context, system, user, schemaName string, sche
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
 	if c.Key != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Key)
 	}
@@ -70,27 +77,79 @@ func (c *Client) JSON(ctx context.Context, system, user, schemaName string, sche
 		return "", err
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return "", fmt.Errorf("assistant: %s: %s", resp.Status, strings.TrimSpace(string(raw)))
+	}
+	content, err := readReply(resp.Body, strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream"))
 	if err != nil {
 		return "", err
 	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("assistant: %s: %s", resp.Status, strings.TrimSpace(string(raw)))
+	return stripFence(content), nil
+}
+
+// readReply collects the answer text from either a server-sent event stream
+// (data: {...delta...} lines, ending in data: [DONE]) or, from endpoints that
+// ignore "stream", one plain completion object.
+func readReply(r io.Reader, sse bool) (string, error) {
+	type choice struct {
+		Delta   struct{ Content string } `json:"delta"`
+		Message struct{ Content string } `json:"message"`
 	}
-	var out struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
+	type chunk struct {
+		Choices []choice `json:"choices"`
+		Error   *struct {
+			Message string `json:"message"`
+		} `json:"error"`
 	}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return "", fmt.Errorf("assistant: unreadable reply: %w", err)
+	if !sse {
+		raw, err := io.ReadAll(io.LimitReader(r, 8<<20))
+		if err != nil {
+			return "", err
+		}
+		var c chunk
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return "", fmt.Errorf("assistant: unreadable reply: %w", err)
+		}
+		if c.Error != nil {
+			return "", fmt.Errorf("assistant: %s", c.Error.Message)
+		}
+		if len(c.Choices) == 0 {
+			return "", fmt.Errorf("assistant: empty reply")
+		}
+		return c.Choices[0].Message.Content, nil
 	}
-	if len(out.Choices) == 0 {
+	var out strings.Builder
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64<<10), 8<<20)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		data, ok := strings.CutPrefix(line, "data:")
+		if !ok {
+			continue
+		}
+		data = strings.TrimSpace(data)
+		if data == "[DONE]" {
+			break
+		}
+		var c chunk
+		if err := json.Unmarshal([]byte(data), &c); err != nil {
+			continue // keep-alive comments and odd lines are not fatal
+		}
+		if c.Error != nil {
+			return "", fmt.Errorf("assistant: %s", c.Error.Message)
+		}
+		for _, ch := range c.Choices {
+			out.WriteString(ch.Delta.Content)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return "", fmt.Errorf("assistant: reading the stream: %w", err)
+	}
+	if out.Len() == 0 {
 		return "", fmt.Errorf("assistant: empty reply")
 	}
-	return stripFence(out.Choices[0].Message.Content), nil
+	return out.String(), nil
 }
 
 func stripFence(s string) string {

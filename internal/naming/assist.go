@@ -81,7 +81,7 @@ var assistSchema = map[string]any{
 // that fails stops the run; suggestions from earlier batches are returned
 // with the error.
 func Ask(ctx context.Context, a Asker, tmpl string, examples []string, parts []AskInput) (map[int64]Suggestion, error) {
-	const batch = 20
+	const batch = 10 // small enough that one answer stays well under a minute
 	asked := map[int64]bool{}
 	for _, p := range parts {
 		asked[p.ID] = true

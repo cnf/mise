@@ -21,7 +21,11 @@ func TestJSON(t *testing.T) {
 		auth = r.Header.Get("Authorization")
 		b, _ := io.ReadAll(r.Body)
 		json.Unmarshal(b, &got)
-		io.WriteString(w, `{"choices":[{"message":{"content":"`+"```json\\n{\\\"ok\\\":true}\\n```"+`"}}]}`)
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, piece := range []string{"```json\\n{\\\"ok\\\"", ":true}", "\\n```"} {
+			io.WriteString(w, `data: {"choices":[{"delta":{"content":"`+piece+`"}}]}`+"\n\n")
+		}
+		io.WriteString(w, ": keep-alive\n\ndata: [DONE]\n\n")
 	}))
 	defer ts.Close()
 
@@ -40,12 +44,32 @@ func TestJSON(t *testing.T) {
 	if out != `{"ok":true}` {
 		t.Errorf("answer %q", out)
 	}
-	if got["model"] != "small" || auth != "Bearer k" {
-		t.Errorf("request model %v auth %q", got["model"], auth)
+	if got["model"] != "small" || auth != "Bearer k" || got["stream"] != true {
+		t.Errorf("request model %v auth %q stream %v", got["model"], auth, got["stream"])
 	}
 	rf, _ := got["response_format"].(map[string]any)
 	if rf["type"] != "json_schema" {
 		t.Errorf("response_format %v", rf)
+	}
+
+	// an endpoint that ignores "stream" and answers in one piece
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"message":{"content":"{\"ok\":1}"}}]}`)
+	}))
+	defer plain.Close()
+	if out, err := New(plain.URL, "m", "").JSON(context.Background(), "", "", "x", nil); err != nil || out != `{"ok":1}` {
+		t.Errorf("plain reply: %q %v", out, err)
+	}
+
+	// an error sent inside the stream
+	mid := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"error":{"message":"upstream gave up"}}`+"\n\n")
+	}))
+	defer mid.Close()
+	if _, err := New(mid.URL, "m", "").JSON(context.Background(), "", "", "x", nil); err == nil || !strings.Contains(err.Error(), "upstream gave up") {
+		t.Errorf("stream error not passed through: %v", err)
 	}
 
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
