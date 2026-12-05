@@ -25,8 +25,14 @@ type Client struct {
 
 // New returns a client, or nil when url or model is empty (assistant off).
 func New(url, model, key string) *Client {
-	if strings.TrimSpace(url) == "" || strings.TrimSpace(model) == "" {
+	url, model = strings.TrimSpace(url), strings.TrimSpace(model)
+	if url == "" || model == "" {
 		return nil
+	}
+	// "litellm:4000/v1" without a scheme makes Go read "litellm" as the
+	// scheme and fail on the port; plain http is the common case on a LAN.
+	if !strings.Contains(url, "://") {
+		url = "http://" + url
 	}
 	return &Client{URL: strings.TrimRight(url, "/"), Model: model, Key: key,
 		HTTP: &http.Client{Timeout: 3 * time.Minute}}

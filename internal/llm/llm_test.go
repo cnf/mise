@@ -28,7 +28,11 @@ func TestJSON(t *testing.T) {
 	if New("", "m", "") != nil || New(ts.URL, "", "") != nil {
 		t.Error("New without url or model should be off")
 	}
-	c := New(ts.URL+"/v1/", "small", "k")
+	// no scheme: "127.0.0.1:port/v1" must still work
+	c := New(strings.TrimPrefix(ts.URL, "http://")+"/v1/", "small", "k")
+	if !strings.HasPrefix(c.URL, "http://") {
+		t.Errorf("scheme not added: %q", c.URL)
+	}
 	out, err := c.JSON(context.Background(), "sys", "user", "x", map[string]any{"type": "object"})
 	if err != nil {
 		t.Fatal(err)
