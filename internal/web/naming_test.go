@@ -232,7 +232,7 @@ func TestNamingRowsFlagDuplicates(t *testing.T) {
 		{ID: 3, Name: "1k", Kind: "electronic", Attrs: `{"refs":["R5"],"value":"1k","footprint":"R_0805_2012Metric"}`},
 		{ID: 4, Name: "JST XH 3pin", Kind: "electronic", Attrs: `{}`},
 	}
-	rows, unc := namingRows(parts, "{prefix} {mpn} {value} {rating} {package}")
+	rows, unc := namingRows(parts, "{prefix} {mpn} {value} {rating} {package}", nil)
 	if len(rows) != 3 || len(unc) != 1 {
 		t.Fatalf("got %d rows, %d uncovered; want 3, 1", len(rows), len(unc))
 	}

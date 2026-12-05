@@ -7,7 +7,9 @@ import (
 	"log"
 	"net/http"
 
+	"example.com/cnf/mise/internal/llm"
 	"example.com/cnf/mise/internal/md"
+	"example.com/cnf/mise/internal/naming"
 	"example.com/cnf/mise/internal/partdb"
 )
 
@@ -23,8 +25,17 @@ var appJSBytes []byte
 // Server holds the shared dependencies every page handler needs: the database
 // and the parsed template set.
 type Server struct {
-	db   *sql.DB
-	tmpl *template.Template
+	db     *sql.DB
+	tmpl   *template.Template
+	assist naming.Asker // nil: no assistant configured
+}
+
+// SetAssistant enables the LLM assistant; nil disables it.
+func (s *Server) SetAssistant(a naming.Asker) {
+	if c, ok := a.(*llm.Client); ok && c == nil {
+		a = nil // a nil *Client in an interface is not a nil interface
+	}
+	s.assist = a
 }
 
 // New parses the embedded templates and returns a Server over db. Every
