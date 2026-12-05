@@ -45,7 +45,10 @@ Rules:
 - Board values like GND, +5V, 3V3, Boot, RST, UART, I2C, SDA are net or function labels on the PCB. They say nothing about the part: never put them in any field.
 - Footprint variants of one physical part (HandSolder vs plain, Vertical pads) must produce identical fields.
 - Prefer the rule fields; change a field only when it is wrong or unreadable. Use only facts present in the input; when unsure, leave the field as the rules had it.
-- note: one short sentence on what you changed and why, or "" when the rule fields were already right.`
+- note: one short sentence on what you changed and why, or "" when the rule fields were already right.
+
+Answer with JSON only: no code fence, no text before or after. Exactly this shape, one entry per part you were given, every field present (use "" when empty):
+{"parts":[{"id":35,"fields":{"prefix":"R","value":"2.7kΩ","rating":"","mpn":"","package":"0805"},"note":""}]}`
 
 var assistSchema = map[string]any{
 	"type": "object",
