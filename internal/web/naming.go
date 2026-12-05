@@ -57,6 +57,10 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, back, http.StatusSeeOther)
 			return
 		}
+		if r.FormValue("_action") == "merge" {
+			s.mergeFromNaming(w, r, back)
+			return
+		}
 		rows, _, err := s.namingRowsFor(tmpl, asmID)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -98,8 +102,8 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := map[string]any{
 		"Template": tmpl, "Default": naming.DefaultTemplate, "Fields": naming.TemplateFields,
-		"Pending": pending, "Clashing": clashing, "Settled": settled, "Uncovered": uncovered,
-		"Answered": r.URL.Query().Get("answered"),
+		"Pending": pending, "Clashing": clashGroups(clashing), "Settled": settled, "Uncovered": uncovered,
+		"Answered": r.URL.Query().Get("answered"), "Merged": r.URL.Query().Get("merged"),
 		"Imported": r.URL.Query().Get("imported"), "ImportErr": r.URL.Query().Get("ibom_step_error"),
 		"Assembly": (*store.Assembly)(nil),
 	}
@@ -164,6 +168,61 @@ func applyNameAnswers(db *sql.DB, rows []namingRow, form url.Values) (int, error
 		n++
 	}
 	return n, tx.Commit()
+}
+
+// mergeFromNaming merges one group of likely duplicates: merge_<n> lists the
+// part ids of group n, keep_<n> the one to keep and mname_<n> its name.
+// Posting a group merges only that group (_group=n), so each merge is its
+// own confirmed step.
+func (s *Server) mergeFromNaming(w http.ResponseWriter, r *http.Request, back string) {
+	g := r.FormValue("_group")
+	keep, err := strconv.ParseInt(r.FormValue("keep_"+g), 10, 64)
+	if err != nil {
+		http.Error(w, "pick the part to keep", 400)
+		return
+	}
+	var drop []int64
+	for _, v := range r.Form["merge_"+g] {
+		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id != keep {
+			drop = append(drop, id)
+		}
+	}
+	if len(drop) == 0 {
+		http.Error(w, "tick at least one other part to merge", 400)
+		return
+	}
+	if err := store.MergeParts(s.db, keep, drop, r.FormValue("mname_"+g)); err != nil {
+		var taken *store.NameTakenError
+		if errors.As(err, &taken) {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	sep := "?"
+	if strings.Contains(back, "?") {
+		sep = "&"
+	}
+	http.Redirect(w, r, back+sep+"merged="+strconv.Itoa(len(drop)+1), http.StatusSeeOther)
+}
+
+// clashGroup is a set of parts proposed under the same name.
+type clashGroup struct {
+	Proposed string
+	Rows     []namingRow
+}
+
+func clashGroups(rows []namingRow) []clashGroup {
+	var out []clashGroup
+	for _, row := range rows { // rows arrive sorted by proposed name
+		if n := len(out); n > 0 && out[n-1].Proposed == row.Proposed {
+			out[n-1].Rows = append(out[n-1].Rows, row)
+			continue
+		}
+		out = append(out, clashGroup{Proposed: row.Proposed, Rows: []namingRow{row}})
+	}
+	return out
 }
 
 // namingRowsFor loads the parts (all, or one assembly's direct part lines)

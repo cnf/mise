@@ -92,9 +92,9 @@ func TestTemplatesParseAndRender(t *testing.T) {
 		"naming.html": map[string]any{
 			"Template": "{prefix} {value}", "Default": "{prefix} {value}", "Fields": []string{"prefix", "value"},
 			"Pending":   []namingRow{{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true}},
-			"Clashing":  []namingRow{{Part: parts[0], Proposed: "TP Keystone 5015", Changed: true, Clash: 1}},
+			"Clashing":  []clashGroup{{Proposed: "TP Keystone 5015", Rows: []namingRow{{Part: parts[0], Proposed: "TP Keystone 5015", Changed: true, Clash: 1}}}},
 			"Settled":   []namingRow{{Part: parts[0], Proposed: "x", Changed: true, Decided: true}},
-			"Uncovered": parts, "Answered": "2", "Imported": "5", "ImportErr": "", "Assembly": frame,
+			"Uncovered": parts, "Answered": "2", "Merged": "3", "Imported": "5", "ImportErr": "", "Assembly": frame,
 		},
 	}
 

@@ -95,6 +95,7 @@
 {{if .Imported}}<p class="ok small">imported {{.Imported}} components from the board{{if .Assembly}} — <a href="/assemblies/{{.Assembly.ID}}">go to the assembly</a>{{end}}.</p>{{end}}
 {{if .ImportErr}}<p class="warn small">the board was imported, but its layout could not be attached to the manual: {{.ImportErr}}</p>{{end}}
 {{if .Answered}}<p class="ok small">{{.Answered}} name{{if ne .Answered "1"}}s{{end}} answered.</p>{{end}}
+{{if .Merged}}<p class="ok small">{{.Merged}} parts merged into one.</p>{{end}}
 <p class="lede">Proposed names from the template below. Nothing changes until you press a button. Mark only the exceptions, then take the rest: typing in a name accepts it as typed. Board labels (GND, Boot, UART) name a net, not the part, so they are left out. A name you kept or edited is asked again only if a template change proposes something different.</p>
 
 {{if .Pending}}
@@ -127,10 +128,21 @@
 {{if .Clashing}}
 <div class="card panel">
   <div class="hd2"><h2>Same name — likely duplicates</h2><span class="n">{{len .Clashing}}</span></div>
-  <div class="pad muted small">These would all get the same name. Part names are unique, so they need merging into one part rather than renaming; that is the next step to be built.</div>
+  <div class="pad muted small">Each group would get the same name, and names are unique, so they merge into one part. The kept part takes over every assembly line, option and board match of the others; on one board their lines combine (quantities add up, refs join). Empty fields on the kept part are filled from the others. Untick any part that really is different.</div>
+  {{range $g, $grp := .Clashing}}
+  <form method="post" onsubmit="return confirm('Merge the ticked parts into the kept one? The others are deleted.')">
+  <input type="hidden" name="_group" value="{{$g}}">
   <table>
-  {{range .Clashing}}<tr><td>{{.Proposed}}</td><td class="small muted"><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td></tr>{{end}}
+  <tr><th colspan="3"><input name="mname_{{$g}}" value="{{$grp.Proposed}}" style="width:22rem"></th></tr>
+  {{range $i, $r := $grp.Rows}}<tr>
+    <td class="small"><label><input type="checkbox" name="merge_{{$g}}" value="{{$r.Part.ID}}" checked> merge</label></td>
+    <td class="small"><label><input type="radio" name="keep_{{$g}}" value="{{$r.Part.ID}}"{{if eq $i 0}} checked{{end}}> keep</label></td>
+    <td class="small muted"><a href="/parts/{{$r.Part.ID}}">{{$r.Part.Name}}</a></td>
+  </tr>{{end}}
   </table>
+  <div class="pad"><button name="_action" value="merge">Merge</button></div>
+  </form>
+  {{end}}
 </div>
 {{end}}
 
