@@ -69,3 +69,30 @@ func TestKeyFoldsSpellings(t *testing.T) {
 		t.Error("1k and 10k share a key")
 	}
 }
+
+func TestFormat(t *testing.T) {
+	cases := []struct{ in, unit, want string }{
+		{"100 nF", "F", "100nF"},
+		{"0.1µF", "F", "100nF"},
+		{"100pf", "F", "100pF"},
+		{"100μF", "F", "100µF"},
+		{"2.7kΩ", "Ω", "2.7kΩ"},
+		{"5.1KΩ", "Ω", "5.1kΩ"},
+		{"1k", "Ω", "1kΩ"},
+		{"0", "Ω", "0Ω"},
+		{"2mOhm", "Ω", "2mΩ"},
+		{"4k7", "Ω", "4.7kΩ"},
+		{"1M", "Ω", "1MΩ"},
+		{"5A", "A", "5A"},
+		{"50V", "", "50V"},
+	}
+	for _, c := range cases {
+		v, ok := Parse(c.in)
+		if !ok {
+			t.Fatalf("Parse(%q) failed", c.in)
+		}
+		if got := Format(v, c.unit); got != c.want {
+			t.Errorf("Format(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
