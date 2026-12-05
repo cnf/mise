@@ -111,7 +111,7 @@
   {{range .Pending}}
   <tr>
     <td class="small muted"><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td>
-    <td><input name="name_{{.Part.ID}}" value="{{.Proposed}}" style="width:22rem">{{if .Assisted}}<div class="small muted">assistant{{if .Note}}: {{.Note}}{{end}}</div>{{end}}</td>
+    <td><input name="name_{{.Part.ID}}" value="{{.Proposed}}" style="width:22rem">{{if .Assisted}}<div class="small muted">assistant: {{if .AssistChanged}}changed {{join .AssistChanged ", "}}{{if .Note}}: {{.Note}}{{end}}{{else}}no change{{end}}</div>{{end}}</td>
     <td class="small">
       <label><input type="radio" name="ans_{{.Part.ID}}" value="accept"> accept</label>
       <label><input type="radio" name="ans_{{.Part.ID}}" value="keep"> keep as is</label>

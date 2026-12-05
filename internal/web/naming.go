@@ -27,6 +27,26 @@ type namingRow struct {
 	Decided  bool   // the user already answered this exact proposal
 	Assisted bool   // proposed from the assistant's fields, not the rules
 	Note     string // the assistant's note on what it changed
+	// AssistChanged names the fields where the assistant differs from the
+	// rules; empty means it agreed with them.
+	AssistChanged []string
+}
+
+// changedFields lists the template fields where b differs from a.
+func changedFields(a, b naming.Fields) []string {
+	var out []string
+	for _, c := range []struct {
+		name string
+		a, b string
+	}{
+		{"prefix", a.Prefix, b.Prefix}, {"mpn", a.MPN, b.MPN}, {"value", a.Value, b.Value},
+		{"rating", a.Rating, b.Rating}, {"package", a.Package, b.Package},
+	} {
+		if c.a != c.b {
+			out = append(out, c.name)
+		}
+	}
+	return out
 }
 
 // Pending is a row still waiting for an answer: it would change the name, has
@@ -333,7 +353,9 @@ func namingRows(parts []store.Part, tmpl string, assisted map[int64]store.PartFi
 		if pf, ok := assisted[p.ID]; ok {
 			var af naming.Fields
 			if json.Unmarshal([]byte(pf.Fields), &af) == nil {
-				f, row.Assisted, row.Note = af, true, pf.Note
+				row.Assisted, row.Note = true, pf.Note
+				row.AssistChanged = changedFields(f, af)
+				f = af
 			}
 		}
 		row.Proposed = naming.Render(tmpl, f)
