@@ -143,7 +143,7 @@ func ImportIBOM(db *sql.DB, raw []byte, name string) (int64, int, error) {
 		if pname == "" {
 			pname = "board part " + fmt.Sprintf("%d", fi)
 		}
-		pid, err := upsertPartTx(tx, &store.Part{
+		pid, err := upsertPartTx(tx, value, footprint, &store.Part{
 			Name:        pname,
 			Kind:        "electronic",
 			Description: footprint,
@@ -165,21 +165,29 @@ func ImportIBOM(db *sql.DB, raw []byte, name string) (int64, int, error) {
 	return asmID, imported, nil
 }
 
-func upsertPartTx(tx *sql.Tx, p *store.Part) (int64, error) {
-	var id int64
-	err := tx.QueryRow(`SELECT id FROM part WHERE name=?`, p.Name).Scan(&id)
-	if err == nil {
-		return id, nil
+// upsertPartTx finds the part a board's value + footprint refers to, creating
+// it if none exists. It matches on the alias (raw value + footprint), never on
+// the display name, so a part renamed since the last import is still found.
+// The name is only a fallback for a part that predates aliases or was created
+// by hand under exactly the generated name; it then gets the alias too.
+func upsertPartTx(tx *sql.Tx, rawValue, footprint string, p *store.Part) (int64, error) {
+	id, err := store.FindPartByAlias(tx, rawValue, footprint)
+	if err != nil || id != 0 {
+		return id, err
 	}
-	if err != sql.ErrNoRows {
-		return 0, err
+	err = tx.QueryRow(`SELECT id FROM part WHERE name=?`, p.Name).Scan(&id)
+	if err == sql.ErrNoRows {
+		res, e := tx.Exec(`INSERT INTO part (name,kind,description,attrs) VALUES (?,?,?,?)`,
+			p.Name, p.Kind, p.Description, orDefault(p.Attrs, "{}"))
+		if e != nil {
+			return 0, e
+		}
+		id, err = res.LastInsertId()
 	}
-	res, err := tx.Exec(`INSERT INTO part (name,kind,description,attrs) VALUES (?,?,?,?)`,
-		p.Name, p.Kind, p.Description, orDefault(p.Attrs, "{}"))
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	return id, store.AddAlias(tx, rawValue, footprint, id)
 }
 
 func mustJSON(v any) string {
