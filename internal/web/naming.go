@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"example.com/cnf/mise/internal/naming"
 	"example.com/cnf/mise/internal/store"
@@ -73,12 +76,11 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "no assistant configured (start mise with -llm-url and -llm-model)", 400)
 				return
 			}
-			n, err := s.assistNaming(r, tmpl, asmID)
-			q := "assisted=" + strconv.Itoa(n)
-			if err != nil {
-				q += "&assist_error=" + url.QueryEscape(err.Error())
+			if err := s.assistNaming(tmpl, asmID); err != nil {
+				http.Error(w, err.Error(), 500)
+				return
 			}
-			http.Redirect(w, r, back+sep+q, http.StatusSeeOther)
+			http.Redirect(w, r, back, http.StatusSeeOther)
 			return
 		case "unassist":
 			rows, _, err := s.namingRowsFor(tmpl, asmID)
@@ -136,8 +138,7 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 		"Template": tmpl, "Default": naming.DefaultTemplate, "Fields": naming.TemplateFields,
 		"Pending": pending, "Clashing": clashGroups(clashing), "Settled": settled, "Uncovered": uncovered,
 		"Answered": r.URL.Query().Get("answered"), "Merged": r.URL.Query().Get("merged"),
-		"HasAssistant": s.assist != nil, "Assisted": r.URL.Query().Get("assisted"),
-		"AssistErr": r.URL.Query().Get("assist_error"), "AnyAssisted": anyAssisted(rows),
+		"HasAssistant": s.assist != nil, "Assist": s.job.status(), "AnyAssisted": anyAssisted(rows),
 		"Imported": r.URL.Query().Get("imported"), "ImportErr": r.URL.Query().Get("ibom_step_error"),
 		"Assembly": (*store.Assembly)(nil),
 	}
@@ -347,12 +348,13 @@ func namingRows(parts []store.Part, tmpl string, assisted map[int64]store.PartFi
 	return rows, uncovered
 }
 
-// assistNaming asks the assistant to read the fields of every part in scope
-// and stores its answers; the review list then shows the new proposals.
-func (s *Server) assistNaming(r *http.Request, tmpl string, asmID int64) (int, error) {
+// assistNaming starts the assistant on every part in scope, in the
+// background: the page returns at once and fills in as batches come back.
+// Only one run at a time; a second press while one runs does nothing.
+func (s *Server) assistNaming(tmpl string, asmID int64) error {
 	rows, _, err := s.namingRowsFor(tmpl, asmID)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	var in []naming.AskInput
 	var examples []string
@@ -368,12 +370,66 @@ func (s *Server) assistNaming(r *http.Request, tmpl string, asmID int64) (int, e
 			examples = append(examples, row.Part.Name)
 		}
 	}
-	got, askErr := naming.Ask(r.Context(), s.assist, tmpl, examples, in)
-	for id, sug := range got {
-		raw, _ := json.Marshal(sug.Fields)
-		if err := store.SetPartFields(s.db, id, string(raw), sug.Note); err != nil {
-			return 0, err
-		}
+	if !s.job.start(len(in)) {
+		return nil
 	}
-	return len(got), askErr
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		_, err := naming.Ask(ctx, s.assist, tmpl, examples, in, func(got map[int64]naming.Suggestion) error {
+			for id, sug := range got {
+				raw, _ := json.Marshal(sug.Fields)
+				if err := store.SetPartFields(s.db, id, string(raw), sug.Note); err != nil {
+					return err
+				}
+			}
+			s.job.add(len(got))
+			return nil
+		})
+		s.job.finish(err)
+	}()
+	return nil
+}
+
+// assistJob is the one background assistant run and how far it got.
+type assistJob struct {
+	mu      sync.Mutex
+	running bool
+	total   int
+	done    int
+	err     string
+}
+
+func (j *assistJob) start(total int) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.running {
+		return false
+	}
+	j.running, j.total, j.done, j.err = true, total, 0, ""
+	return true
+}
+
+func (j *assistJob) add(n int) { j.mu.Lock(); j.done += n; j.mu.Unlock() }
+
+func (j *assistJob) finish(err error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.running = false
+	if err != nil {
+		j.err = err.Error()
+	}
+}
+
+// AssistStatus is what the page shows about the last run.
+type AssistStatus struct {
+	Running     bool
+	Done, Total int
+	Err         string
+}
+
+func (j *assistJob) status() AssistStatus {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return AssistStatus{Running: j.running, Done: j.done, Total: j.total, Err: j.err}
 }

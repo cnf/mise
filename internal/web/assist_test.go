@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"example.com/cnf/mise/internal/store"
 )
@@ -14,11 +16,14 @@ import (
 // it was asked.
 type fakeAssistant struct {
 	byValue map[string]string // board_value → fields JSON
+	mu      sync.Mutex
 	asked   string
 }
 
 func (f *fakeAssistant) JSON(_ context.Context, _, user, _ string, _ any) (string, error) {
+	f.mu.Lock()
 	f.asked += user
+	f.mu.Unlock()
 	i := strings.Index(user, "Parts:\n")
 	var in []struct {
 		ID    int64  `json:"id"`
@@ -34,7 +39,8 @@ func (f *fakeAssistant) JSON(_ context.Context, _, user, _ string, _ any) (strin
 		}
 	}
 	out = append(out, `{"id":999,"fields":{"prefix":"X","value":"","rating":"","mpn":"","package":""},"note":"not asked"}`)
-	return `{"parts":[` + strings.Join(out, ",") + `]}`, nil
+	// fenced and chatty, the way some models answer despite the schema
+	return "```json\n" + `{"parts":[` + strings.Join(out, ",") + `]}` + "\n```\n", nil
 }
 
 // TestNamingAssistant: the assistant's fields replace the rules' for the
@@ -64,10 +70,19 @@ func TestNamingAssistant(t *testing.T) {
 	}}
 	srv.SetAssistant(fake)
 	rec := post(t, h, "/parts/naming", url.Values{"_action": {"assist"}})
-	if loc := rec.Header().Get("Location"); rec.Code != 303 || !strings.Contains(loc, "assisted=1") || strings.Contains(loc, "assist_error") {
-		t.Fatalf("assist: %d %s", rec.Code, loc)
+	if rec.Code != 303 {
+		t.Fatalf("assist: %d", rec.Code)
 	}
-	if !strings.Contains(fake.asked, `"footprint": "SW_Push_1P1T_NO_CK_KMR2"`) || !strings.Contains(fake.asked, "Name template:") {
+	for i := 0; srv.job.status().Running; i++ {
+		if i > 200 {
+			t.Fatal("assistant run never finished")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if st := srv.job.status(); st.Done != 1 || st.Total != 2 || st.Err != "" {
+		t.Fatalf("assist status: %+v", st)
+	}
+	if !strings.Contains(fake.asked, `"footprint":"SW_Push_1P1T_NO_CK_KMR2"`) || !strings.Contains(fake.asked, "Name template:") {
 		t.Errorf("assistant was not given the board data:\n%s", fake.asked)
 	}
 	var name string

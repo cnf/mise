@@ -28,6 +28,7 @@ type Server struct {
 	db     *sql.DB
 	tmpl   *template.Template
 	assist naming.Asker // nil: no assistant configured
+	job    assistJob    // the background assistant run
 }
 
 // SetAssistant enables the LLM assistant; nil disables it.
