@@ -33,6 +33,12 @@ var valueUnits = map[string]string{"R": "Ω", "C": "F", "L": "H", "F": "A"}
 
 var refLetters = regexp.MustCompile(`^[A-Za-z]+`)
 
+// holder matches footprints of parts that hold another part (fuse holders,
+// battery holders, sockets). The board's value ("Fuse 5A") is what goes in
+// it, not a rating of the holder, so a holder gets no value; its footprint
+// ("Fuseholder Blade Mini Keystone 3568") is what identifies it.
+var holder = regexp.MustCompile(`(?i)holder|socket`)
+
 // Extract reads a board's refs, value and footprint into Fields. A value that
 // is neither a component value nor a part number is a schematic label (GND,
 // Boot, UART, 3V3) and is dropped: it names a net or a function on the board,
@@ -46,7 +52,7 @@ func Extract(refs []string, rawValue, footprint string) Fields {
 		f.Prefix = "LED" // KiCad numbers LEDs as D; read as a diode they mislead
 	}
 
-	if unit, isValued := valueUnits[f.Prefix]; isValued {
+	if unit, isValued := valueUnits[f.Prefix]; isValued && !holder.MatchString(footprint) {
 		// whole text first ("100 nF" is one value), else word by word
 		// ("100μF 50V" is a value and a rating, "Fuse 5A" a label and a value)
 		words := []string{rawValue}
@@ -132,13 +138,12 @@ func shortPackage(fp string) string {
 var placeholder = regexp.MustCompile(`\{(\w+)\}`)
 
 // Render fills a template's {placeholders} from f. Unknown placeholders and
-// empty fields render as nothing, and the leftover spaces collapse. A package
-// that only repeats the part number (a bespoke footprint named after the
-// part: "ESP32-S3-WROOM-1" beside "ESP32-S3-WROOM-1U-N16R8") is left out.
+// empty fields render as nothing, and the leftover spaces collapse. A field
+// that only repeats another (a bespoke footprint named after the part:
+// "ESP32-S3-WROOM-1" beside "ESP32-S3-WROOM-1U-N16R8") is left out; the
+// longer one stays.
 func Render(tmpl string, f Fields) string {
-	if repeats(f.MPN, f.Package) {
-		f.Package = ""
-	}
+	f = dedupe(f)
 	vals := map[string]string{
 		"prefix": f.Prefix, "value": f.Value, "rating": f.Rating,
 		"mpn": f.MPN, "package": f.Package,
@@ -147,6 +152,27 @@ func Render(tmpl string, f Fields) string {
 		return vals[m[1:len(m)-1]]
 	})
 	return strings.Join(strings.Fields(out), " ")
+}
+
+// dedupe empties the shorter of any two of mpn, value and package where one
+// contains the other, ignoring case and separators. The assistant does not
+// always keep a part number in mpn, so all three are compared.
+func dedupe(f Fields) Fields {
+	fs := []*string{&f.MPN, &f.Value, &f.Package}
+	for i := range fs {
+		for j := i + 1; j < len(fs); j++ {
+			a, b := fs[i], fs[j]
+			if !repeats(*a, *b) {
+				continue
+			}
+			if len(squash(*a)) >= len(squash(*b)) {
+				*b = ""
+			} else {
+				*a = ""
+			}
+		}
+	}
+	return f
 }
 
 // repeats reports whether one of a, b contains the other once case and

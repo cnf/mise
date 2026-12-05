@@ -32,7 +32,7 @@ func TestExtractRealBoard(t *testing.T) {
 		{"J1", "12-24V", "AMASS_XT30U-M_1x02_P5.0mm_Vertical", "J AMASS XT30U-M 1x02"},
 		{"J18", "Servo", "PinHeader_1x03_P2.54mm_Vertical_SMD_Pin1Left", "J PinHeader 1x03"},
 		{"J16", "CUI_UJ20-C-V-C-3-SMT-TR", "CUI_UJ20-C-V-C-3-SMT-TR", "J CUI_UJ20-C-V-C-3-SMT-TR"},
-		{"F1", "Fuse 5A", "Fuseholder_Blade_Mini_Keystone_3568", "F 5A Fuseholder Blade Mini Keystone 3568"},
+		{"F1", "Fuse 5A", "Fuseholder_Blade_Mini_Keystone_3568", "F Fuseholder Blade Mini Keystone 3568"},
 	}
 	for _, c := range cases {
 		got := Render(DefaultTemplate, Extract([]string{c.ref}, c.val, c.fp))
@@ -61,6 +61,10 @@ func TestRenderTemplate(t *testing.T) {
 		{Fields{Prefix: "U", MPN: "ESP32-S3-WROOM-1U-N16R8", Package: "ESP32-S3-WROOM-1"}, "U ESP32-S3-WROOM-1U-N16R8"},
 		{Fields{Prefix: "U", MPN: "TSR2-2450N", Package: "TSR2_2450N"}, "U TSR2-2450N"},
 		{Fields{Prefix: "U", MPN: "AP2112K-3.3", Package: "SOT-23-5"}, "U AP2112K-3.3 SOT-23-5"},
+		// the assistant's version: part number in value and in package
+		{Fields{Prefix: "U", Value: "ESP32-S3-WROOM-1U-N16R8", Package: "ESP32-S3-WROOM-1"}, "U ESP32-S3-WROOM-1U-N16R8"},
+		{Fields{Prefix: "U", MPN: "ESP32-S3-WROOM-1", Value: "ESP32-S3-WROOM-1U-N16R8", Package: "ESP32-S3-WROOM-1"}, "U ESP32-S3-WROOM-1U-N16R8"},
+		{Fields{Prefix: "R", Value: "1kΩ", Package: "0805"}, "R 1kΩ 0805"},
 	} {
 		if got := Render(DefaultTemplate, c.f); got != c.want {
 			t.Errorf("Render(%+v) = %q, want %q", c.f, got, c.want)
