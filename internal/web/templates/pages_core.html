@@ -96,8 +96,10 @@
 {{if .ImportErr}}<p class="warn small">the board was imported, but its layout could not be attached to the manual: {{.ImportErr}}</p>{{end}}
 {{if .Answered}}<p class="ok small">{{.Answered}} name{{if ne .Answered "1"}}s{{end}} answered.</p>{{end}}
 {{if .Merged}}<p class="ok small">{{.Merged}} parts merged into one.</p>{{end}}
-{{if .Assisted}}<p class="ok small">the assistant read {{.Assisted}} part{{if ne .Assisted "1"}}s{{end}}; its proposals are below for review.</p>{{end}}
-{{if .AssistErr}}<p class="warn small">the assistant stopped: {{.AssistErr}}</p>{{end}}
+{{if .Assist.Running}}<p class="ok small">the assistant is reading parts: {{.Assist.Done}} of {{.Assist.Total}} so far. This page refreshes itself; answered parts show up below as they come in.</p>
+<meta http-equiv="refresh" content="3">
+{{else if .Assist.Total}}<p class="ok small">the assistant read {{.Assist.Done}} of {{.Assist.Total}} parts; its proposals are below for review.</p>{{end}}
+{{if .Assist.Err}}<p class="warn small">the assistant had a problem: {{.Assist.Err}}</p>{{end}}
 <p class="lede">Proposed names from the template below. Nothing changes until you press a button. Mark only the exceptions, then take the rest: typing in a name accepts it as typed. Board labels (GND, Boot, UART) name a net, not the part, so they are left out. A name you kept or edited is asked again only if a template change proposes something different.</p>
 
 {{if .Pending}}
@@ -129,7 +131,7 @@
 
 {{if .HasAssistant}}
 <form method="post" class="pad">
-  <button name="_action" value="assist">Ask the assistant</button>
+  {{if .Assist.Running}}<button disabled>Assistant running…</button>{{else}}<button name="_action" value="assist">Ask the assistant</button>{{end}}
   {{if .AnyAssisted}}<button class="ghost" name="_action" value="unassist">Drop its answers (back to the rules)</button>{{end}}
   <span class="muted small">It re-reads value and footprint into the template's fields{{if .Assembly}} for this board's parts{{end}}. Its proposals land in the list above like any other; nothing is renamed until you answer.</span>
 </form>

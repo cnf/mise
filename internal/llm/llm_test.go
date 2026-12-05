@@ -44,6 +44,16 @@ func TestJSON(t *testing.T) {
 	if out != `{"ok":true}` {
 		t.Errorf("answer %q", out)
 	}
+	for in, want := range map[string]string{
+		"```json\n{\"a\":1}\n```":                 `{"a":1}`,
+		"Here you go:\n```JSON\n{\"a\":1}\n```\n": `{"a":1}`,
+		"```{\"a\":1}```":                         `{"a":1}`,
+		"{\"a\":1}":                               `{"a":1}`,
+	} {
+		if got := stripFence(in); got != want {
+			t.Errorf("stripFence(%q) = %q", in, got)
+		}
+	}
 	if got["model"] != "small" || auth != "Bearer k" || got["stream"] != true {
 		t.Errorf("request model %v auth %q stream %v", got["model"], auth, got["stream"])
 	}

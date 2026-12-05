@@ -88,6 +88,22 @@ func (c *Client) JSON(ctx context.Context, system, user, schemaName string, sche
 	return stripFence(content), nil
 }
 
+// stripFence drops a ```json ... ``` wrapper wherever it sits in the reply.
+func stripFence(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.Index(s, "```"); i >= 0 {
+		rest := s[i+3:]
+		if nl := strings.IndexByte(rest, '\n'); nl >= 0 && !strings.ContainsAny(rest[:nl], "{[") {
+			rest = rest[nl+1:] // the language tag line: "json", "JSON", ""
+		}
+		if j := strings.LastIndex(rest, "```"); j >= 0 {
+			rest = rest[:j]
+		}
+		s = rest
+	}
+	return strings.TrimSpace(s)
+}
+
 // readReply collects the answer text from either a server-sent event stream
 // (data: {...delta...} lines, ending in data: [DONE]) or, from endpoints that
 // ignore "stream", one plain completion object.
@@ -150,14 +166,4 @@ func readReply(r io.Reader, sse bool) (string, error) {
 		return "", fmt.Errorf("assistant: empty reply")
 	}
 	return out.String(), nil
-}
-
-func stripFence(s string) string {
-	s = strings.TrimSpace(s)
-	if strings.HasPrefix(s, "```") {
-		s = strings.TrimPrefix(s, "```json")
-		s = strings.TrimPrefix(s, "```")
-		s = strings.TrimSuffix(strings.TrimSpace(s), "```")
-	}
-	return strings.TrimSpace(s)
 }

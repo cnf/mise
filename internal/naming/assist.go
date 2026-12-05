@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 )
 
 // AskInput is one part as the assistant sees it: what the board said, what
@@ -76,48 +77,101 @@ var assistSchema = map[string]any{
 	"additionalProperties": false,
 }
 
-// Ask sends parts to the assistant in batches and returns its suggestions,
-// keyed by part id. Answers for ids that were not asked are dropped. A batch
-// that fails stops the run; suggestions from earlier batches are returned
-// with the error.
-func Ask(ctx context.Context, a Asker, tmpl string, examples []string, parts []AskInput) (map[int64]Suggestion, error) {
-	const batch = 10 // small enough that one answer stays well under a minute
+// Ask sends parts to the assistant in batches, several at once, and hands each
+// batch's suggestions to save as it arrives, so a slow or failing batch does
+// not hold back the others. Answers for ids that were not asked are dropped.
+// It returns how many parts got an answer and the first error, if any.
+func Ask(ctx context.Context, a Asker, tmpl string, examples []string, parts []AskInput, save func(map[int64]Suggestion) error) (int, error) {
+	const (
+		batch   = 5 // short answers: each one comes back in seconds
+		workers = 4
+	)
 	asked := map[int64]bool{}
 	for _, p := range parts {
 		asked[p.ID] = true
 	}
-	out := map[int64]Suggestion{}
-	for start := 0; start < len(parts); start += batch {
-		end := min(start+batch, len(parts))
-		in, err := json.MarshalIndent(parts[start:end], "", " ")
-		if err != nil {
-			return out, err
+	var (
+		mu       sync.Mutex
+		answered int
+		firstErr error
+		wg       sync.WaitGroup
+		jobs     = make(chan []AskInput)
+	)
+	fail := func(err error) {
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
 		}
-		var user strings.Builder
-		fmt.Fprintf(&user, "Name template: %s\n", tmpl)
-		if len(examples) > 0 {
-			fmt.Fprintf(&user, "Names the user already accepted (match their style):\n- %s\n", strings.Join(examples, "\n- "))
-		}
-		fmt.Fprintf(&user, "Parts:\n%s\n", in)
-		raw, err := a.JSON(ctx, assistSystem, user.String(), "part_fields", assistSchema)
-		if err != nil {
-			return out, err
-		}
-		var resp struct {
-			Parts []Suggestion `json:"parts"`
-		}
-		if err := json.Unmarshal([]byte(raw), &resp); err != nil {
-			return out, fmt.Errorf("assistant answer is not the expected JSON: %w", err)
-		}
-		for _, s := range resp.Parts {
-			if asked[s.ID] {
-				s.Fields = tidy(s.Fields)
-				s.Note = strings.TrimSpace(s.Note)
-				out[s.ID] = s
+		mu.Unlock()
+	}
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for chunk := range jobs {
+				got, err := askBatch(ctx, a, tmpl, examples, chunk, asked)
+				if err != nil {
+					fail(err)
+					continue
+				}
+				mu.Lock()
+				err = save(got)
+				answered += len(got)
+				mu.Unlock()
+				if err != nil {
+					fail(err)
+				}
 			}
+		}()
+	}
+	for start := 0; start < len(parts); start += batch {
+		jobs <- parts[start:min(start+batch, len(parts))]
+	}
+	close(jobs)
+	wg.Wait()
+	return answered, firstErr
+}
+
+func askBatch(ctx context.Context, a Asker, tmpl string, examples []string, chunk []AskInput, asked map[int64]bool) (map[int64]Suggestion, error) {
+	in, err := json.Marshal(chunk)
+	if err != nil {
+		return nil, err
+	}
+	var user strings.Builder
+	fmt.Fprintf(&user, "Name template: %s\n", tmpl)
+	if len(examples) > 0 {
+		fmt.Fprintf(&user, "Names the user already accepted (match their style):\n- %s\n", strings.Join(examples, "\n- "))
+	}
+	fmt.Fprintf(&user, "Parts:\n%s\n", in)
+	raw, err := a.JSON(ctx, assistSystem, user.String(), "part_fields", assistSchema)
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Parts []Suggestion `json:"parts"`
+	}
+	if err := json.Unmarshal([]byte(jsonObject(raw)), &resp); err != nil {
+		return nil, fmt.Errorf("assistant answer is not the expected JSON (%v): %.120q", err, raw)
+	}
+	out := map[int64]Suggestion{}
+	for _, s := range resp.Parts {
+		if asked[s.ID] {
+			s.Fields = tidy(s.Fields)
+			s.Note = strings.TrimSpace(s.Note)
+			out[s.ID] = s
 		}
 	}
 	return out, nil
+}
+
+// jsonObject cuts the outermost {...} out of a reply, dropping code fences
+// and any chatter a model puts around it despite being asked not to.
+func jsonObject(s string) string {
+	i, j := strings.Index(s, "{"), strings.LastIndex(s, "}")
+	if i < 0 || j < i {
+		return s
+	}
+	return s[i : j+1]
 }
 
 func tidy(f Fields) Fields {
