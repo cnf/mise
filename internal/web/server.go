@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strings"
 
 	"example.com/cnf/mise/internal/llm"
 	"example.com/cnf/mise/internal/md"
@@ -62,6 +63,7 @@ func funcMap() template.FuncMap {
 		"price":      func(p *float64) string { return StrFmt(p) },
 		"mul":        func(p *float64, q float64) string { return MulFmt(p, q) },
 		"inc":        func(i int) int { return i + 1 },
+		"join":       strings.Join,
 		"partdbTpl":  func() string { return partdb.WebURL(0) },
 		"partdbURL": func(id *int64) string {
 			if id == nil {

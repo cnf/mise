@@ -91,7 +91,7 @@ func TestNamingAssistant(t *testing.T) {
 		t.Errorf("asking the assistant renamed a part: %q", name)
 	}
 	page := get(t, h, "/parts/naming")
-	for _, want := range []string{`value="SW CK KMR2"`, "assistant: shortened the package", `value="R 1kΩ 0805"`, `value="unassist"`} {
+	for _, want := range []string{`value="SW CK KMR2"`, "assistant: changed package: shortened the package", `value="R 1kΩ 0805"`, `value="unassist"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %s", want)
 		}
