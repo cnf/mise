@@ -147,14 +147,12 @@ func askBatch(ctx context.Context, a Asker, tmpl string, examples []string, chun
 	if err != nil {
 		return nil, err
 	}
-	var resp struct {
-		Parts []Suggestion `json:"parts"`
-	}
-	if err := json.Unmarshal([]byte(jsonObject(raw)), &resp); err != nil {
+	got, err := decodeSuggestions(raw)
+	if err != nil {
 		return nil, fmt.Errorf("assistant answer is not the expected JSON (%v): %.120q", err, raw)
 	}
 	out := map[int64]Suggestion{}
-	for _, s := range resp.Parts {
+	for _, s := range got {
 		if asked[s.ID] {
 			s.Fields = tidy(s.Fields)
 			s.Note = strings.TrimSpace(s.Note)
@@ -164,15 +162,57 @@ func askBatch(ctx context.Context, a Asker, tmpl string, examples []string, chun
 	return out, nil
 }
 
-// jsonObject cuts the outermost {...} out of a reply, dropping code fences
-// and any chatter a model puts around it despite being asked not to.
-func jsonObject(s string) string {
-	i, j := strings.Index(s, "{"), strings.LastIndex(s, "}")
-	if i < 0 || j < i {
-		return s
+// decodeSuggestions reads the answer in the shape asked for, {"parts":[{id,
+// fields:{...}, note}]}, and in the shapes models fall back to when an
+// endpoint ignores the schema: a bare array, and fields written flat on the
+// item ({id, prefix, value, ..., note}). Chatter around the JSON is dropped.
+func decodeSuggestions(raw string) ([]Suggestion, error) {
+	type item struct {
+		ID     int64   `json:"id"`
+		Fields *Fields `json:"fields"`
+		Note   string  `json:"note"`
+		flatFields
 	}
-	return s[i : j+1]
+	start := strings.IndexAny(raw, "[{")
+	if start < 0 {
+		return nil, fmt.Errorf("no JSON in the reply")
+	}
+	var items []item
+	if raw[start] == '[' {
+		end := strings.LastIndex(raw, "]")
+		if end < start {
+			return nil, fmt.Errorf("unterminated array")
+		}
+		if err := json.Unmarshal([]byte(raw[start:end+1]), &items); err != nil {
+			return nil, err
+		}
+	} else {
+		end := strings.LastIndex(raw, "}")
+		if end < start {
+			return nil, fmt.Errorf("unterminated object")
+		}
+		var resp struct {
+			Parts []item `json:"parts"`
+		}
+		if err := json.Unmarshal([]byte(raw[start:end+1]), &resp); err != nil {
+			return nil, err
+		}
+		items = resp.Parts
+	}
+	out := make([]Suggestion, 0, len(items))
+	for _, it := range items {
+		f := Fields(it.flatFields)
+		if it.Fields != nil {
+			f = *it.Fields
+		}
+		out = append(out, Suggestion{ID: it.ID, Fields: f, Note: it.Note})
+	}
+	return out, nil
 }
+
+// flatFields is Fields embedded flat in an answer item; a distinct type so its
+// json tags do not clash with the item's own "fields" key.
+type flatFields Fields
 
 func tidy(f Fields) Fields {
 	t := func(s string) string { return strings.Join(strings.Fields(s), " ") }

@@ -8,17 +8,19 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestJSON(t *testing.T) {
 	var got map[string]any
-	var auth string
+	var auth, session string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/chat/completions" {
 			http.NotFound(w, r)
 			return
 		}
 		auth = r.Header.Get("Authorization")
+		session = r.Header.Get("X-Session-Id")
 		b, _ := io.ReadAll(r.Body)
 		json.Unmarshal(b, &got)
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -56,6 +58,9 @@ func TestJSON(t *testing.T) {
 	}
 	if got["model"] != "small" || auth != "Bearer k" || got["stream"] != true {
 		t.Errorf("request model %v auth %q stream %v", got["model"], auth, got["stream"])
+	}
+	if session != "mise_"+time.Now().Format("20060102") {
+		t.Errorf("X-Session-Id %q", session)
 	}
 	rf, _ := got["response_format"].(map[string]any)
 	if rf["type"] != "json_schema" {
