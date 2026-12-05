@@ -43,6 +43,8 @@ A part's name is rendered from a template over these fields; you only fill the f
 - package: the short physical package a buyer would recognise: "0805", "SOT-23-5", "SOD-128", "Keystone 5015", "KMR2", "JST PH 4-pin", "XT30", "USB-C". Drop library prefixes, pad geometry, pitch, mounting and orientation words (HandSolder, SMD, THT, Vertical, P2.00mm, Pad1.2x1.4mm, 2012Metric). When the footprint is just the part's own name (a module or bespoke footprint, e.g. ESP32-S3-WROOM-1 for an ESP32-S3-WROOM-1U-N16R8), package is "": repeating the part number says nothing.
 Rules:
 - Board values like GND, +5V, 3V3, Boot, RST, UART, I2C, SDA are net or function labels on the PCB. They say nothing about the part: never put them in any field.
+- Holders and sockets (fuse holder, battery holder, IC socket) hold another part. The board value ("Fuse 5A") describes what goes in them, not the holder: value and rating are "". The footprint is what identifies a holder, so keep its type and model words in package: "Fuseholder Blade Mini Keystone 3568", never just "Keystone 3568".
+- Never put the same text in two fields. A part number belongs in mpn only.
 - Footprint variants of one physical part (HandSolder vs plain, Vertical pads) must produce identical fields.
 - Prefer the rule fields; change a field only when it is wrong or unreadable. Use only facts present in the input; when unsure, leave the field as the rules had it.
 - note: one short sentence on what you changed and why, or "" when the rule fields were already right.
