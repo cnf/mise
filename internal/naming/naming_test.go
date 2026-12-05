@@ -54,4 +54,16 @@ func TestRenderTemplate(t *testing.T) {
 			t.Errorf("Render(%q) = %q, want %q", tmpl, got, want)
 		}
 	}
+	for _, c := range []struct {
+		f    Fields
+		want string
+	}{
+		{Fields{Prefix: "U", MPN: "ESP32-S3-WROOM-1U-N16R8", Package: "ESP32-S3-WROOM-1"}, "U ESP32-S3-WROOM-1U-N16R8"},
+		{Fields{Prefix: "U", MPN: "TSR2-2450N", Package: "TSR2_2450N"}, "U TSR2-2450N"},
+		{Fields{Prefix: "U", MPN: "AP2112K-3.3", Package: "SOT-23-5"}, "U AP2112K-3.3 SOT-23-5"},
+	} {
+		if got := Render(DefaultTemplate, c.f); got != c.want {
+			t.Errorf("Render(%+v) = %q, want %q", c.f, got, c.want)
+		}
+	}
 }

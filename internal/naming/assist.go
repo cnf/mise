@@ -36,11 +36,11 @@ type Asker interface {
 
 const assistSystem = `You clean up part names in an electronics/mechanical parts library.
 A part's name is rendered from a template over these fields; you only fill the fields, never the name:
-- prefix: schematic designator letters (R, C, L, D, LED, U, Q, J, SW, F, TP, Y, ...). Keep the rules' prefix unless it is clearly wrong.
+- prefix: schematic designator letters (R, C, L, D, LED, U, Q, J, SW, F, TP, Y, ...). Keep the rules' prefix unless it is clearly wrong. LEDs (including smart LEDs like WS2812) are always "LED", even though the schematic numbers them D1, D2: that is deliberate, do not change it to D.
 - value: component value with SI prefix and unit, no space: "2.7kΩ", "100nF", "10µH", "5A". Empty for parts without a value.
 - rating: a voltage or power rating the board states ("50V"); empty otherwise. Never invent one.
 - mpn: the manufacturer part number when the board or record gives one; empty otherwise. Never invent one.
-- package: the short physical package a buyer would recognise: "0805", "SOT-23-5", "SOD-128", "Keystone 5015", "KMR2", "JST PH 4-pin", "XT30", "USB-C". Drop library prefixes, pad geometry, pitch, mounting and orientation words (HandSolder, SMD, THT, Vertical, P2.00mm, Pad1.2x1.4mm, 2012Metric).
+- package: the short physical package a buyer would recognise: "0805", "SOT-23-5", "SOD-128", "Keystone 5015", "KMR2", "JST PH 4-pin", "XT30", "USB-C". Drop library prefixes, pad geometry, pitch, mounting and orientation words (HandSolder, SMD, THT, Vertical, P2.00mm, Pad1.2x1.4mm, 2012Metric). When the footprint is just the part's own name (a module or bespoke footprint, e.g. ESP32-S3-WROOM-1 for an ESP32-S3-WROOM-1U-N16R8), package is "": repeating the part number says nothing.
 Rules:
 - Board values like GND, +5V, 3V3, Boot, RST, UART, I2C, SDA are net or function labels on the PCB. They say nothing about the part: never put them in any field.
 - Footprint variants of one physical part (HandSolder vs plain, Vertical pads) must produce identical fields.

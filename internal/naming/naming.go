@@ -132,8 +132,13 @@ func shortPackage(fp string) string {
 var placeholder = regexp.MustCompile(`\{(\w+)\}`)
 
 // Render fills a template's {placeholders} from f. Unknown placeholders and
-// empty fields render as nothing, and the leftover spaces collapse.
+// empty fields render as nothing, and the leftover spaces collapse. A package
+// that only repeats the part number (a bespoke footprint named after the
+// part: "ESP32-S3-WROOM-1" beside "ESP32-S3-WROOM-1U-N16R8") is left out.
 func Render(tmpl string, f Fields) string {
+	if repeats(f.MPN, f.Package) {
+		f.Package = ""
+	}
 	vals := map[string]string{
 		"prefix": f.Prefix, "value": f.Value, "rating": f.Rating,
 		"mpn": f.MPN, "package": f.Package,
@@ -142,4 +147,24 @@ func Render(tmpl string, f Fields) string {
 		return vals[m[1:len(m)-1]]
 	})
 	return strings.Join(strings.Fields(out), " ")
+}
+
+// repeats reports whether one of a, b contains the other once case and
+// separators are ignored.
+func repeats(a, b string) bool {
+	na, nb := squash(a), squash(b)
+	if na == "" || nb == "" {
+		return false
+	}
+	return strings.Contains(na, nb) || strings.Contains(nb, na)
+}
+
+func squash(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case ' ', '-', '_', '.', '/':
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, s)
 }
