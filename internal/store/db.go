@@ -310,6 +310,17 @@ CREATE TABLE IF NOT EXISTS name_template (
   template TEXT NOT NULL
 );
 `, nil},
+
+	// 012 remembers which proposed name the user already answered for a part
+	// (accepted, edited or rejected), so a rejected proposal does not come back
+	// on every visit. A template change yields a new proposal, which is asked
+	// again.
+	{"012_name_decision", `
+CREATE TABLE IF NOT EXISTS name_decision (
+  part_id  INTEGER PRIMARY KEY REFERENCES part(id) ON DELETE CASCADE,
+  proposed TEXT NOT NULL
+);
+`, nil},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any
