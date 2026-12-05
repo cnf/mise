@@ -135,3 +135,30 @@ func Key(s string) string {
 	}
 	return strings.ToLower(normalize(s))
 }
+
+var formatPrefixes = []struct {
+	mult float64
+	sym  string
+}{{1e9, "G"}, {1e6, "M"}, {1e3, "k"}, {1, ""}, {1e-3, "m"}, {1e-6, "µ"}, {1e-9, "n"}, {1e-12, "p"}}
+
+// Format writes v the one canonical way: an SI prefix that puts the number in
+// [1, 1000), no space, the micro sign (U+00B5), and unit when v has none of
+// its own. 1e-7 F → "100nF", 2700 → "2.7kΩ", 0 → "0Ω".
+func Format(v Value, unit string) string {
+	if v.Unit != "" {
+		unit = v.Unit
+	}
+	n, sym := v.Num, ""
+	if a := math.Abs(n); a != 0 {
+		for _, p := range formatPrefixes {
+			if a >= p.mult*0.9999999 {
+				n, sym = round(n/p.mult), p.sym
+				break
+			}
+		}
+		if sym == "" && math.Abs(n) < 1 { // below pico: leave as is
+			n = v.Num
+		}
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64) + sym + unit
+}

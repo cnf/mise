@@ -89,6 +89,11 @@ func TestTemplatesParseAndRender(t *testing.T) {
 		},
 		"gather.html":      map[string]any{"Gather": g},
 		"ibom_import.html": map[string]any{},
+		"naming.html": map[string]any{
+			"Template": "{prefix} {value}", "Default": "{prefix} {value}", "Fields": []string{"prefix", "value"},
+			"Rows":      []namingRow{{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true, Clash: 1}},
+			"Uncovered": parts, "Changed": 1, "Clashes": 1,
+		},
 	}
 
 	for name, data := range pages {

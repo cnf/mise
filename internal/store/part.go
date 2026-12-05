@@ -2,8 +2,11 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"example.com/cnf/mise/internal/value"
 )
 
 type Part struct {
@@ -38,8 +41,55 @@ func ListParts(db *sql.DB, q string) ([]Part, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	return scanParts(rows)
+	parts, err := scanParts(rows)
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	want, isValue := value.Parse(q)
+	if !isValue {
+		return parts, nil
+	}
+	// The query is a value ("100pf"): also match parts carrying the same value
+	// in another spelling ("0.1nF"). Text matches stay; value matches join them
+	// in the list's usual order.
+	all, err := ListParts(db, "")
+	if err != nil {
+		return nil, err
+	}
+	hit := map[int64]bool{}
+	for _, p := range parts {
+		hit[p.ID] = true
+	}
+	var out []Part
+	for _, p := range all {
+		if hit[p.ID] || partHasValue(p, want) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// partHasValue reports whether p carries v: in the value an import recorded,
+// or as a word of its name ("100μF 50V" → "100μF", "50V"). Units must agree
+// when both sides state one; a bare number on either side matches any unit.
+func partHasValue(p Part, v value.Value) bool {
+	cands := strings.FieldsFunc(p.Name, func(r rune) bool {
+		return r == ' ' || r == '(' || r == ')' || r == ','
+	})
+	var a struct {
+		Value string `json:"value"`
+	}
+	if json.Unmarshal([]byte(p.Attrs), &a) == nil && a.Value != "" {
+		cands = append(cands, a.Value)
+	}
+	for _, c := range cands {
+		got, ok := value.Parse(c)
+		if ok && got.Num == v.Num && (got.Unit == "" || v.Unit == "" || got.Unit == v.Unit) {
+			return true
+		}
+	}
+	return false
 }
 
 func GetPart(db *sql.DB, id int64) (*Part, error) {

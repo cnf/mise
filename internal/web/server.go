@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", s.home)
 	mux.HandleFunc("/parts", s.parts)
 	mux.HandleFunc("/parts/new", s.partNew)
+	mux.HandleFunc("/parts/naming", s.namingPreview)
 	mux.HandleFunc("/parts/", s.partByID)
 	mux.HandleFunc("/assemblies", s.assemblies)
 	mux.HandleFunc("/assemblies/new", s.assemblyNew)

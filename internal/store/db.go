@@ -300,6 +300,16 @@ CREATE TABLE IF NOT EXISTS part_alias (
 );
 CREATE INDEX IF NOT EXISTS idx_alias_part ON part_alias(part_id);
 `, backfillPartAliases},
+
+	// 011 stores the name template per part kind ("{prefix} {value}
+	// {package}"), so changing the naming scheme is an edit, not a release. A
+	// kind with no row uses the built-in default.
+	{"011_name_template", `
+CREATE TABLE IF NOT EXISTS name_template (
+  kind     TEXT PRIMARY KEY,
+  template TEXT NOT NULL
+);
+`, nil},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any
