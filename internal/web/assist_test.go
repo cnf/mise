@@ -101,6 +101,33 @@ func TestNamingAssistant(t *testing.T) {
 	if n != 1 {
 		t.Errorf("%d stored answers, want 1 (an unasked id must be ignored)", n)
 	}
+	if strings.Contains(page, "from older instructions") || strings.Contains(page, `value="reassist"`) {
+		t.Error("a fresh answer is marked as from older instructions")
+	}
+
+	// an answer from older instructions is flagged, and "ask again" sends
+	// only that part
+	db.Exec(`UPDATE part_fields SET prompt='old'`)
+	page = get(t, h, "/parts/naming")
+	if !strings.Contains(page, "from older instructions") || !strings.Contains(page, `value="reassist"`) {
+		t.Error("an answer from older instructions is not flagged")
+	}
+	fake.mu.Lock()
+	fake.asked = ""
+	fake.mu.Unlock()
+	post(t, h, "/parts/naming", url.Values{"_action": {"reassist"}})
+	for i := 0; srv.job.status().Running; i++ {
+		if i > 200 {
+			t.Fatal("assistant run never finished")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if st := srv.job.status(); st.Total != 1 {
+		t.Errorf("ask again sent %d parts, want only the 1 stale one", st.Total)
+	}
+	if strings.Contains(get(t, h, "/parts/naming"), "from older instructions") {
+		t.Error("asking again did not refresh the stale answer")
+	}
 
 	post(t, h, "/parts/naming", url.Values{"_action": {"unassist"}})
 	if page := get(t, h, "/parts/naming"); !strings.Contains(page, `value="SW Push CK KMR2"`) {

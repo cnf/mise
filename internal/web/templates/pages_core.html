@@ -89,6 +89,8 @@
 {{template "foot" .}}{{end}}
 
 
+{{define "assistLabel"}}<div class="small muted">assistant: {{if .AssistChanged}}changed {{join .AssistChanged ", "}}{{if .Note}}: {{.Note}}{{end}}{{else}}no change{{end}}{{if .AssistStale}} <span class="warn">(from older instructions)</span>{{end}}</div>{{end}}
+
 {{define "naming.html"}}{{template "head" .}}
 <div class="crumb"><a href="/parts">Parts</a> › {{if .Assembly}}<a href="/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a> › {{end}}Naming</div>
 <h1>{{if .Assembly}}Name the parts of {{.Assembly.Name}}{{else}}Part naming{{end}}</h1>
@@ -111,7 +113,7 @@
   {{range .Pending}}
   <tr>
     <td class="small muted"><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td>
-    <td><input name="name_{{.Part.ID}}" value="{{.Proposed}}" style="width:22rem">{{if .Assisted}}<div class="small muted">assistant: {{if .AssistChanged}}changed {{join .AssistChanged ", "}}{{if .Note}}: {{.Note}}{{end}}{{else}}no change{{end}}</div>{{end}}</td>
+    <td><input name="name_{{.Part.ID}}" value="{{.Proposed}}" style="width:22rem">{{if .Assisted}}{{template "assistLabel" .}}{{end}}</td>
     <td class="small">
       <label><input type="radio" name="ans_{{.Part.ID}}" value="accept"> accept</label>
       <label><input type="radio" name="ans_{{.Part.ID}}" value="keep"> keep as is</label>
@@ -131,7 +133,7 @@
 
 {{if .HasAssistant}}
 <form method="post" class="pad">
-  {{if .Assist.Running}}<button disabled>Assistant running…</button>{{else}}<button name="_action" value="assist">Ask the assistant</button>{{end}}
+  {{if .Assist.Running}}<button disabled>Assistant running…</button>{{else}}<button name="_action" value="assist">Ask the assistant</button>{{if .Stale}} <button class="ghost" name="_action" value="reassist">Ask again for the {{.Stale}} from older instructions</button>{{end}}{{end}}
   {{if .AnyAssisted}}<button class="ghost" name="_action" value="unassist">Drop its answers (back to the rules)</button>{{end}}
   <span class="muted small">It re-reads value and footprint into the template's fields{{if .Assembly}} for this board's parts{{end}}. Its proposals land in the list above like any other; nothing is renamed until you answer.</span>
 </form>
@@ -149,7 +151,7 @@
   {{range $i, $r := $grp.Rows}}<tr>
     <td class="small"><label><input type="checkbox" name="merge_{{$g}}" value="{{$r.Part.ID}}" checked> merge</label></td>
     <td class="small"><label><input type="radio" name="keep_{{$g}}" value="{{$r.Part.ID}}"{{if eq $i 0}} checked{{end}}> keep</label></td>
-    <td class="small muted"><a href="/parts/{{$r.Part.ID}}">{{$r.Part.Name}}</a></td>
+    <td class="small muted"><a href="/parts/{{$r.Part.ID}}">{{$r.Part.Name}}</a>{{if $r.Assisted}}{{template "assistLabel" $r}}{{end}}</td>
   </tr>{{end}}
   </table>
   <div class="pad"><button name="_action" value="merge">Merge</button></div>

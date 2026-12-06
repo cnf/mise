@@ -30,6 +30,9 @@ type namingRow struct {
 	// AssistChanged names the fields where the assistant differs from the
 	// rules; empty means it agreed with them.
 	AssistChanged []string
+	// AssistStale: the answer came from an older version of the
+	// assistant's instructions.
+	AssistStale bool
 }
 
 // changedFields lists the template fields where b differs from a.
@@ -90,13 +93,13 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(back, "?") {
 			sep = "&"
 		}
-		switch r.FormValue("_action") {
-		case "assist":
+		switch action := r.FormValue("_action"); action {
+		case "assist", "reassist":
 			if s.assist == nil {
 				http.Error(w, "no assistant configured (start mise with -llm-url and -llm-model)", 400)
 				return
 			}
-			if err := s.assistNaming(tmpl, asmID); err != nil {
+			if err := s.assistNaming(tmpl, asmID, action == "reassist"); err != nil {
 				http.Error(w, err.Error(), 500)
 				return
 			}
@@ -159,6 +162,7 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 		"Pending": pending, "Clashing": clashGroups(clashing), "Settled": settled, "Uncovered": uncovered,
 		"Answered": r.URL.Query().Get("answered"), "Merged": r.URL.Query().Get("merged"),
 		"HasAssistant": s.assist != nil, "Assist": s.job.status(), "AnyAssisted": anyAssisted(rows),
+		"Stale":    countStale(rows),
 		"Imported": r.URL.Query().Get("imported"), "ImportErr": r.URL.Query().Get("ibom_step_error"),
 		"Assembly": (*store.Assembly)(nil),
 	}
@@ -271,6 +275,16 @@ func anyAssisted(rows []namingRow) bool {
 	return false
 }
 
+func countStale(rows []namingRow) int {
+	n := 0
+	for _, r := range rows {
+		if r.AssistStale {
+			n++
+		}
+	}
+	return n
+}
+
 // clashGroup is a set of parts proposed under the same name.
 type clashGroup struct {
 	Proposed string
@@ -354,6 +368,7 @@ func namingRows(parts []store.Part, tmpl string, assisted map[int64]store.PartFi
 			var af naming.Fields
 			if json.Unmarshal([]byte(pf.Fields), &af) == nil {
 				row.Assisted, row.Note = true, pf.Note
+				row.AssistStale = pf.Prompt != naming.PromptVersion
 				row.AssistChanged = changedFields(f, af)
 				f = af
 			}
@@ -370,10 +385,11 @@ func namingRows(parts []store.Part, tmpl string, assisted map[int64]store.PartFi
 	return rows, uncovered
 }
 
-// assistNaming starts the assistant on every part in scope, in the
-// background: the page returns at once and fills in as batches come back.
-// Only one run at a time; a second press while one runs does nothing.
-func (s *Server) assistNaming(tmpl string, asmID int64) error {
+// assistNaming starts the assistant on every part in scope (onlyStale: just
+// those whose answer came from older instructions), in the background: the
+// page returns at once and fills in as batches come back. Only one run at a
+// time; a second press while one runs does nothing.
+func (s *Server) assistNaming(tmpl string, asmID int64, onlyStale bool) error {
 	rows, _, err := s.namingRowsFor(tmpl, asmID)
 	if err != nil {
 		return err
@@ -381,6 +397,12 @@ func (s *Server) assistNaming(tmpl string, asmID int64) error {
 	var in []naming.AskInput
 	var examples []string
 	for _, row := range rows {
+		if row.Decided && !row.Changed && len(examples) < 15 {
+			examples = append(examples, row.Part.Name)
+		}
+		if onlyStale && !row.AssistStale {
+			continue
+		}
 		var a boardAttrs
 		json.Unmarshal([]byte(row.Part.Attrs), &a)
 		in = append(in, naming.AskInput{
@@ -388,11 +410,8 @@ func (s *Server) assistNaming(tmpl string, asmID int64) error {
 			MPN: row.Part.MPN, Manufacturer: row.Part.Manufacturer, Description: row.Part.Description,
 			Rules: naming.Extract(a.Refs, a.Value, a.Footprint),
 		})
-		if row.Decided && !row.Changed && len(examples) < 15 {
-			examples = append(examples, row.Part.Name)
-		}
 	}
-	if !s.job.start(len(in)) {
+	if len(in) == 0 || !s.job.start(len(in)) {
 		return nil
 	}
 	go func() {
@@ -401,7 +420,7 @@ func (s *Server) assistNaming(tmpl string, asmID int64) error {
 		_, err := naming.Ask(ctx, s.assist, tmpl, examples, in, func(got map[int64]naming.Suggestion) error {
 			for id, sug := range got {
 				raw, _ := json.Marshal(sug.Fields)
-				if err := store.SetPartFields(s.db, id, string(raw), sug.Note); err != nil {
+				if err := store.SetPartFields(s.db, id, store.PartFields{Fields: string(raw), Note: sug.Note, Prompt: naming.PromptVersion}); err != nil {
 					return err
 				}
 			}

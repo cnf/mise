@@ -2,11 +2,22 @@ package naming
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
 )
+
+// PromptVersion identifies the assistant's current instructions: a short hash
+// of the system prompt and answer schema. Stored with each answer, it shows
+// which answers came from older instructions; any edit to either changes it.
+var PromptVersion = func() string {
+	schema, _ := json.Marshal(assistSchema)
+	sum := sha256.Sum256(append([]byte(assistSystem), schema...))
+	return hex.EncodeToString(sum[:4])
+}()
 
 // AskInput is one part as the assistant sees it: what the board said, what
 // the part record holds, and what the rules made of it.

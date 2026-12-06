@@ -92,12 +92,12 @@ func TestTemplatesParseAndRender(t *testing.T) {
 		"naming.html": map[string]any{
 			"Template": "{prefix} {value}", "Default": "{prefix} {value}", "Fields": []string{"prefix", "value"},
 			"Pending": []namingRow{{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true},
-				{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true, Assisted: true},
+				{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true, Assisted: true, AssistStale: true},
 				{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true, Assisted: true, Note: "n", AssistChanged: []string{"value", "package"}}},
-			"Clashing":  []clashGroup{{Proposed: "TP Keystone 5015", Rows: []namingRow{{Part: parts[0], Proposed: "TP Keystone 5015", Changed: true, Clash: 1}}}},
+			"Clashing":  []clashGroup{{Proposed: "TP Keystone 5015", Rows: []namingRow{{Part: parts[0], Proposed: "TP Keystone 5015", Changed: true, Clash: 1, Assisted: true}}}},
 			"Settled":   []namingRow{{Part: parts[0], Proposed: "x", Changed: true, Decided: true}},
 			"Uncovered": parts, "Answered": "2", "Merged": "3", "Imported": "5", "ImportErr": "", "Assembly": frame,
-			"HasAssistant": true, "Assist": AssistStatus{Running: true, Done: 5, Total: 20, Err: "x"}, "AnyAssisted": true,
+			"HasAssistant": true, "Assist": AssistStatus{Running: false, Done: 5, Total: 20, Err: "x"}, "AnyAssisted": true, "Stale": 2,
 		},
 	}
 

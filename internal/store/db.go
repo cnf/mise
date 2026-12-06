@@ -333,6 +333,11 @@ CREATE TABLE IF NOT EXISTS part_fields (
   note    TEXT NOT NULL DEFAULT ''
 );
 `, nil},
+	// which version of the assistant's instructions gave the answer; '' is
+	// "before versions were recorded", i.e. older than any current one
+	{"014_part_fields_prompt", `
+ALTER TABLE part_fields ADD COLUMN prompt TEXT NOT NULL DEFAULT '';
+`, nil},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any
