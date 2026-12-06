@@ -107,10 +107,11 @@
 
 {{/* one strip for what acts on the whole list: the template and the assistant */}}
 <div class="nbar">
-  <details class="ntpl"{{if not .Template}} open{{end}}>
-    <summary><span class="muted small">Template for {{.Kind}}</span> {{if .Format}}<code>{{.Format}}</code> <span class="ntl small">edit</span>{{else}}<span class="warn small">none yet — {{.Kind}} parts are left as they are</span>{{end}}</summary>
+  <details class="ntpl"{{if or (not .Template) .Problems}} open{{end}}>
+    <summary><span class="muted small">Template for {{.Kind}}</span> {{if .Format}}<code>{{.Format}}</code> <span class="ntl small">edit</span>{{if .Problems}} <span class="warn small">{{len .Problems}} problem{{if gt (len .Problems) 1}}s{{end}}</span>{{end}}{{else}}<span class="warn small">none yet — {{.Kind}} parts are left as they are</span>{{end}}</summary>
     <form method="post" action="{{.Back}}">
       <textarea name="template" rows="5" style="width:34rem" placeholder="{thread}x{length} {head}&#10;thread: metric thread, e.g. M3&#10;length: shaft length in mm, number only&#10;head: head style, e.g. PanHead">{{.Template}}</textarea>
+      {{if .Problems}}<ul class="warn small">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
       <div><button name="_action" value="template">Save template</button></div>
       <div class="muted small">First line: the name, with a <code>{field}</code> for each fact. Every further line, <code>field: hint</code>, tells the assistant what goes in that field. The fields are whatever you write; empty ones drop out of the name.
       {{if .Fields}}Now: {{range $i, $f := .Fields}}{{if $i}} {{end}}<code>{{"{"}}{{$f}}{{"}"}}</code>{{end}}.{{end}}

@@ -259,7 +259,7 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 	}
 	t := naming.ParseTemplate(tmpl)
 	data := map[string]any{
-		"Kind": kind, "Kinds": kinds, "Template": tmpl, "Format": t.Format, "Fields": t.Fields(),
+		"Kind": kind, "Kinds": kinds, "Template": tmpl, "Format": t.Format, "Fields": t.Fields(), "Problems": t.Problems(tmpl),
 		"Default": naming.DefaultTemplate, "Back": namingURL(kind, asmID),
 		"Pending": pending, "Clashing": clashGroups(clashing), "Settled": settled, "Waiting": waiting,
 		"Answered": r.URL.Query().Get("answered"), "Merged": r.URL.Query().Get("merged"),

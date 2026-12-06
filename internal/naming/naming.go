@@ -155,7 +155,9 @@ func shortPackage(fp string) string {
 	return strings.Join(keep, " ")
 }
 
-var placeholder = regexp.MustCompile(`\{(\w+)\}`)
+// placeholder is a {field}; field names are letters, digits, _ and -
+// ("{width-height}").
+var placeholder = regexp.MustCompile(`\{([\w-]+)\}`)
 
 // Render fills a template's {placeholders} from rule fields; see RenderValues.
 func Render(tmpl string, f Fields) string { return RenderValues(tmpl, f.Values()) }
