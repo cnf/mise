@@ -56,3 +56,31 @@ func TestInferred(t *testing.T) {
 		t.Errorf("inferred %q, want only drive", got)
 	}
 }
+
+// TestTemplateDashedField: field names may contain "-" ({width-height}); its
+// hint must reach the assistant like any other.
+func TestTemplateDashedField(t *testing.T) {
+	text := "{width-height}  {slotwidth} {tapped} {color} {length}\n" +
+		"width-height: width and height of the extrusion in mm, eg 2020, 4080 etc\n" +
+		"length: total length of the extrusion, in mm eg 120mm, 2000mm etc\n" +
+		"slotwidth: the width of the t-slot in mm, eg 6mm, 8mm, etc\n" +
+		"tapped: if one or both ends are tapped, and in what thread.\n" +
+		"color: anodization color"
+	tm := ParseTemplate(text)
+	if f := tm.Fields(); !slices.Equal(f, []string{"width-height", "slotwidth", "tapped", "color", "length"}) {
+		t.Errorf("fields %q", f)
+	}
+	if tm.Hint("width-height") == "" {
+		t.Error("width-height hint lost")
+	}
+	if p := tm.Problems(text); len(p) != 0 {
+		t.Errorf("problems in a good template: %q", p)
+	}
+	if got := tm.Render(Values{"width-height": "2020", "length": "200mm"}); got != "2020 200mm" {
+		t.Errorf("render %q", got)
+	}
+	bad := "{size} {a b}\nsize: x\ncolour: y\njust words"
+	if p := ParseTemplate(bad).Problems(bad); len(p) != 3 {
+		t.Errorf("want 3 problems, got %q", p)
+	}
+}

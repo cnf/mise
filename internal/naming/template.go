@@ -20,7 +20,7 @@ type Template struct {
 	Hints  map[string]string
 }
 
-var hintLine = regexp.MustCompile(`^\s*(\w+)\s*:\s*(.*\S)\s*$`)
+var hintLine = regexp.MustCompile(`^\s*([\w-]+)\s*:\s*(.*\S)\s*$`)
 
 // ParseTemplate splits stored template text into its format and hints. Lines
 // after the first that are not "field: hint" are ignored.
@@ -101,6 +101,39 @@ func Merge(layers ...Values) Values {
 	}
 	return out
 }
+
+// Problems are the parts of the template that do nothing, said plainly so
+// the editor can show them: a hint for a field the name does not use, a
+// "{...}" that is not a field (it stays in the name as typed), and lines
+// after the first that are not "field: hint".
+func (t Template) Problems(text string) []string {
+	var out []string
+	used := map[string]bool{}
+	for _, f := range t.Fields() {
+		used[f] = true
+	}
+	for _, m := range braced.FindAllString(t.Format, -1) {
+		if !placeholder.MatchString(m) {
+			out = append(out, m+" is not a field (names are letters, digits, _ and -); it stays in the name as typed")
+		}
+	}
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for _, l := range lines[1:] {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		m := hintLine.FindStringSubmatch(l)
+		switch {
+		case m == nil:
+			out = append(out, "ignored line (not \"field: hint\"): "+strings.TrimSpace(l))
+		case !used[m[1]]:
+			out = append(out, "hint for "+m[1]+", but the name has no {"+m[1]+"}")
+		}
+	}
+	return out
+}
+
+var braced = regexp.MustCompile(`\{[^{}]*\}`)
 
 // Missing lists the template's fields that v leaves empty, so a name that is
 // short a fact shows it instead of quietly dropping it.
