@@ -345,6 +345,15 @@ ALTER TABLE part_fields ADD COLUMN prompt TEXT NOT NULL DEFAULT '';
 	{"015_part_fields_own", `
 ALTER TABLE part_fields ADD COLUMN own TEXT NOT NULL DEFAULT '{}';
 `, nil},
+
+	// 016: an agent builds assemblies as drafts the user reviews. A draft is
+	// an ordinary assembly with a flag; parts the agent created for it point
+	// at it, so discarding the draft can take them along and accepting it
+	// keeps them.
+	{"016_drafts", `
+ALTER TABLE assembly ADD COLUMN draft INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE part ADD COLUMN draft_assembly_id INTEGER REFERENCES assembly(id) ON DELETE SET NULL;
+`, nil},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any

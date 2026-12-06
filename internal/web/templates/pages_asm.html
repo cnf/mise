@@ -9,7 +9,7 @@
 <tr><th>Name</th><th>Description</th><th class="num">Lines</th><th class="num">Variants</th><th></th></tr>
 {{range .Rows}}
 <tr>
-  <td><a href="/assemblies/{{.ID}}">{{.Name}}</a></td>
+  <td><a href="/assemblies/{{.ID}}">{{.Name}}</a>{{if .Draft}} <span class="tag">draft</span>{{end}}</td>
   <td class="muted small">{{.Description}}</td>
   <td class="num">{{.LineCount}}</td>
   <td class="num">{{if .SlotCount}}{{.SlotCount}}{{end}}</td>
@@ -40,6 +40,13 @@
 
 {{if .Imported}}<p class="ok small">imported {{.Imported}} components from the board.</p>{{end}}
 {{if .ImportErr}}<p class="warn small">the board was imported, but its layout could not be attached to the manual: {{.ImportErr}}</p>{{end}}
+
+{{if .Assembly.Draft}}<div class="modebar"><span class="tag mode-on">draft</span>
+  <span class="muted small">built by an agent, not accepted yet{{if .NewParts}} — {{.NewParts}} new part{{if ne .NewParts 1}}s{{end}} (<a href="/parts/naming?assembly={{.Assembly.ID}}">review names</a>){{end}}. Discard removes it and the parts made for it.</span>
+  <span class="sp"></span>
+  <form method="post" action="/assemblies/{{.Assembly.ID}}" onsubmit="return confirm('Discard this draft and the parts made for it?')"><input type="hidden" name="_action" value="discard_draft"><button class="ghost">Discard</button></form>
+  <form method="post" action="/assemblies/{{.Assembly.ID}}"><input type="hidden" name="_action" value="accept_draft"><button>Accept</button></form>
+</div>{{end}}
 
 {{if .Edit}}<div class="modebar"><span class="tag mode-on">editing</span>
   <span class="muted small">changes save as you go — the buttons below add, the × removes</span>

@@ -11,6 +11,8 @@ type Assembly struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	ProjectID   *int64 `json:"project_id"`
+	// Draft: built by an agent and not yet accepted by the user.
+	Draft bool `json:"draft"`
 }
 
 type Line struct {
@@ -78,7 +80,7 @@ func (o Option) TargetName() string {
 // ---------- assemblies ----------
 
 func ListAssemblies(db *sql.DB) ([]Assembly, error) {
-	rows, err := db.Query(`SELECT id,name,description,project_id FROM assembly ORDER BY name COLLATE NOCASE`)
+	rows, err := db.Query(`SELECT id,name,description,project_id,draft FROM assembly ORDER BY name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +88,7 @@ func ListAssemblies(db *sql.DB) ([]Assembly, error) {
 	var out []Assembly
 	for rows.Next() {
 		var a Assembly
-		if err := rows.Scan(&a.ID, &a.Name, &a.Description, &a.ProjectID); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Description, &a.ProjectID, &a.Draft); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -95,9 +97,9 @@ func ListAssemblies(db *sql.DB) ([]Assembly, error) {
 }
 
 func GetAssembly(db *sql.DB, id int64) (*Assembly, error) {
-	row := db.QueryRow(`SELECT id,name,description,project_id FROM assembly WHERE id=?`, id)
+	row := db.QueryRow(`SELECT id,name,description,project_id,draft FROM assembly WHERE id=?`, id)
 	var a Assembly
-	err := row.Scan(&a.ID, &a.Name, &a.Description, &a.ProjectID)
+	err := row.Scan(&a.ID, &a.Name, &a.Description, &a.ProjectID, &a.Draft)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -109,7 +111,7 @@ func GetAssembly(db *sql.DB, id int64) (*Assembly, error) {
 
 func UpsertAssembly(db *sql.DB, a *Assembly) (int64, error) {
 	if a.ID == 0 {
-		res, err := db.Exec(`INSERT INTO assembly (name,description,project_id) VALUES (?,?,?)`, a.Name, a.Description, a.ProjectID)
+		res, err := db.Exec(`INSERT INTO assembly (name,description,project_id,draft) VALUES (?,?,?,?)`, a.Name, a.Description, a.ProjectID, a.Draft)
 		if err != nil {
 			return 0, err
 		}

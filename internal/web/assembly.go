@@ -176,6 +176,15 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 			}
 			http.Redirect(w, r, "/assemblies", http.StatusSeeOther)
 			return
+		case "accept_draft":
+			opErr = store.AcceptDraft(s.db, id)
+		case "discard_draft":
+			if opErr = store.DiscardDraft(s.db, id); opErr != nil {
+				http.Error(w, opErr.Error(), 409)
+				return
+			}
+			http.Redirect(w, r, "/assemblies", http.StatusSeeOther)
+			return
 		}
 		if opErr != nil {
 			http.Error(w, opErr.Error(), 500)
@@ -237,6 +246,13 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 	if ss, err := store.Steps(s.db, id); err == nil {
 		stepCount = len(ss)
 	}
+	// A draft lists the parts the agent created for it, so the user can see
+	// what is new to the library before accepting.
+	var newParts int
+	if a.Draft {
+		ids, _ := store.DraftPartIDs(s.db, id)
+		newParts = len(ids)
+	}
 	s.render(w, "assembly_view.html", map[string]any{
 		"Assembly": a, "Lines": ls, "Parts": parts, "All": all,
 		"Back": "/assemblies/" + strconv.FormatInt(id, 10), "Kinds": s.kinds(),
@@ -248,7 +264,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 		"HasDocument": hasDoc,
 		// summary strip
 		"LineCount": lineCount, "CompCount": compCount, "SlotCount": len(slots),
-		"Cost": cost, "StepCount": stepCount,
+		"Cost": cost, "StepCount": stepCount, "NewParts": newParts,
 	})
 }
 
