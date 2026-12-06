@@ -297,6 +297,47 @@ model-viewer.model{width:100%;height:30rem;border:1px solid var(--line);
   background:linear-gradient(180deg,var(--surface-2),var(--bg))}
 .docbar{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}
 .docbar form{margin:0}
+/* ---- naming review: now → proposed, read across one row ------------- */
+.nbar{display:flex;gap:.8rem;align-items:flex-start;flex-wrap:wrap;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r2);padding:.6rem .9rem;margin:.8rem 0 1rem}
+.nbar code{color:var(--dim);font-size:var(--fs-sm)}
+.ntpl{flex:1;min-width:16rem}
+.ntpl summary{cursor:pointer;list-style:none;padding:.3rem 0}
+.ntpl summary::-webkit-details-marker{display:none}
+.ntpl .ntl{color:var(--link);margin-left:.3rem}
+.ntpl[open] .ntl{visibility:hidden}
+.ntpl form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0 .2rem}
+.nasst{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:0}
+.nrv{display:grid;grid-template-columns:minmax(0,1fr) 1.4rem minmax(0,1fr) 3.6rem 3.6rem;
+  column-gap:.6rem;align-items:start;padding:.55rem 1.1rem;border-bottom:1px solid var(--line);
+  border-left:3px solid transparent}
+.nhead{color:var(--faint);font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;
+  letter-spacing:.07em;border-bottom-color:var(--line-strong)}
+.nrow:hover{background:var(--surface-2)}
+.nrow.nchg{border-left-color:var(--acc)}
+.nrow.nstale{border-left-color:var(--warn)}
+.nrow:has(input[value=accept]:checked){background:rgba(127,209,139,.07)}
+.nrow:has(input[value=keep]:checked) .nprop{opacity:.5}
+.nnow{text-align:right;min-width:0;overflow-wrap:anywhere}
+.nnow .nnm{color:var(--fg)}
+.nds{color:var(--faint);font-size:var(--fs-xs);overflow-wrap:anywhere}
+.narr{color:var(--faint);text-align:center}
+.nprop{min-width:0;overflow-wrap:anywhere}
+.npn{cursor:text;border-radius:6px}
+.npn:hover{background:var(--surface-2);outline:1px dashed var(--line-strong)}
+.nprop .npi{width:100%}
+.nc{text-align:center}
+.nc input{color-scheme:dark;accent-color:var(--acc);width:1rem;height:1rem;cursor:pointer}
+.wgone{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--err)}
+.wsame{color:var(--dim)}
+.wnew{color:var(--fg);font-weight:650;background:rgba(255,103,0,.16);border-radius:4px;padding:0 .15rem}
+.nkey{display:inline-block;width:3px;height:.9em;vertical-align:-.1em;margin:0 .3rem 0 .6rem}
+.nkey-chg{background:var(--acc)}.nkey-stale{background:var(--warn)}
+.ngrp{padding:.7rem 1.1rem;border-bottom:1px solid var(--line);margin:0}
+.ngname{display:flex;gap:.6rem;align-items:center;margin-bottom:.4rem}
+.nmr{display:grid;grid-template-columns:3.6rem 3.6rem minmax(0,1fr);column-gap:.6rem;padding:.25rem 0}
+.nmr.nhead{padding:0;border:0}
+.nfoot{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
 </style>
 </head><body>
 <header>
