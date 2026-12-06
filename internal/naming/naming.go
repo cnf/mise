@@ -163,18 +163,91 @@ var placeholder = regexp.MustCompile(`\{([\w-]+)\}`)
 func Render(tmpl string, f Fields) string { return RenderValues(tmpl, f.Values()) }
 
 // RenderValues fills a template's {placeholders} from v. Unknown placeholders
-// and empty fields render as nothing, and the leftover spaces collapse. A field
-// that only repeats another (a bespoke footprint named after the part:
-// "ESP32-S3-WROOM-1" beside "ESP32-S3-WROOM-1U-N16R8") is left out; the
-// longer one stays. Only the first line of tmpl is the format; the rest are
-// hints (see ParseTemplate).
+// and empty fields render as nothing, and the leftover spaces collapse. Text
+// in <...> is an optional group: it is dropped when every field in it is
+// empty ("<[{comment}]>" gives "[black]" or nothing); "<<" and ">>" are a
+// literal < and >. A field that only repeats another (a bespoke footprint
+// named after the part: "ESP32-S3-WROOM-1" beside "ESP32-S3-WROOM-1U-N16R8")
+// is left out; the longer one stays. Only the first line of tmpl is the
+// format; the rest are hints (see ParseTemplate).
 func RenderValues(tmpl string, v Values) string {
 	tmpl, _, _ = strings.Cut(tmpl, "\n")
 	v = dedupe(v)
-	out := placeholder.ReplaceAllStringFunc(tmpl, func(m string) string {
+	segs, _ := splitGroups(tmpl)
+	var b strings.Builder
+	for _, sg := range segs {
+		if sg.group && !anyFilled(sg.text, v) {
+			continue
+		}
+		b.WriteString(sg.text)
+	}
+	out := placeholder.ReplaceAllStringFunc(b.String(), func(m string) string {
 		return strings.TrimSpace(v[m[1:len(m)-1]])
 	})
 	return strings.Join(strings.Fields(out), " ")
+}
+
+// segment is a run of format text, either always shown or an optional
+// <group>.
+type segment struct {
+	text  string
+	group bool
+}
+
+// splitGroups cuts a format into plain text and <groups>, turning "<<" and
+// ">>" into literal brackets. An unclosed "<" or a stray ">" is kept as
+// literal text and reported, as is a group with no field in it (it would
+// always show).
+func splitGroups(f string) ([]segment, []string) {
+	var segs []segment
+	var probs []string
+	var cur strings.Builder
+	in := false
+	flush := func(group bool) {
+		if cur.Len() > 0 || group {
+			segs = append(segs, segment{cur.String(), group})
+		}
+		cur.Reset()
+	}
+	for i := 0; i < len(f); i++ {
+		c := f[i]
+		switch {
+		case (c == '<' || c == '>') && i+1 < len(f) && f[i+1] == c:
+			cur.WriteByte(c)
+			i++
+		case c == '<' && !in:
+			flush(false)
+			in = true
+		case c == '>' && in:
+			if !placeholder.MatchString(cur.String()) {
+				probs = append(probs, "<"+cur.String()+"> has no field in it, so it always shows")
+			}
+			flush(true)
+			in = false
+		case c == '<' || c == '>':
+			probs = append(probs, "stray "+string(c)+" (write "+string(c)+string(c)+" for the character itself)")
+			cur.WriteByte(c)
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	if in {
+		probs = append(probs, "unclosed < before \""+cur.String()+"\"")
+		segs = append(segs, segment{"<" + cur.String(), false})
+	} else {
+		flush(false)
+	}
+	return segs, probs
+}
+
+// anyFilled reports whether any field in text has a value.
+func anyFilled(text string, v Values) bool {
+	for _, m := range placeholder.FindAllStringSubmatch(text, -1) {
+		if strings.TrimSpace(v[m[1]]) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // dedupe empties the shorter of any two of mpn, value and package where one

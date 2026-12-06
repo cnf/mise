@@ -112,6 +112,8 @@ func (t Template) Problems(text string) []string {
 	for _, f := range t.Fields() {
 		used[f] = true
 	}
+	_, gp := splitGroups(t.Format)
+	out = append(out, gp...)
 	for _, m := range braced.FindAllString(t.Format, -1) {
 		if !placeholder.MatchString(m) {
 			out = append(out, m+" is not a field (names are letters, digits, _ and -); it stays in the name as typed")
