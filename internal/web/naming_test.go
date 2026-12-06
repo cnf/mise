@@ -246,3 +246,41 @@ func TestNamingRowsFlagDuplicates(t *testing.T) {
 		}
 	}
 }
+
+func TestNamingRowWordDiff(t *testing.T) {
+	marks := func(ws []diffWord, gone bool) (out []string) {
+		for _, w := range ws {
+			if (gone && w.Gone) || (!gone && w.New) {
+				out = append(out, w.Text)
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name, fp, desc, prop string
+		nowName, nowFP       string
+		showDesc             bool
+		gone, isNew          []string
+	}{
+		{"2.7kΩ (R_0805_2012Metric_Pad1.20x1.40mm_HandSolder)", "R_0805_2012Metric_Pad1.20x1.40mm_HandSolder", "R_0805_2012Metric_Pad1.20x1.40mm_HandSolder",
+			"R 2.7kΩ 0805", "2.7kΩ", "R_0805_2012Metric_Pad1.20x1.40mm_HandSolder", false, nil, nil},
+		{"Servo (PinHeader_1x03_P2.54mm_Vertical_SMD_Pin1Left)", "PinHeader_1x03_P2.54mm_Vertical_SMD_Pin1Left", "",
+			"J PinHeader 1x03", "Servo", "PinHeader_1x03_P2.54mm_Vertical_SMD_Pin1Left", false, []string{"Servo"}, []string{"J"}},
+		{"CUI_UJ20-C-V-C-3-SMT-TR (CUI_UJ20-C-V-C-3-SMT-TR)", "CUI_UJ20-C-V-C-3-SMT-TR", "CUI_UJ20-C-V-C-3-SMT-TR",
+			"J CUI UJ20-C-V-C-3 USB-C", "CUI_UJ20-C-V-C-3-SMT-TR", "", false, nil, []string{"J", "USB-C"}},
+		{"ESP32-S3-WROOM-1 (ESP32-S3-WROOM-1)", "ESP32-S3-WROOM-1", "ESP32 Bluetooth module",
+			"U ESP32-S3-WROOM-1U-N16R8", "ESP32-S3-WROOM-1", "", true, nil, []string{"U", "ESP32-S3-WROOM-1U-N16R8"}},
+		{"JST XH 3pin", "", "", "J JST XH 3pin", "JST XH 3pin", "", false, nil, []string{"J"}},
+	} {
+		r := namingRow{Part: store.Part{Name: c.name, Description: c.desc}, Footprint: c.fp, Proposed: c.prop}
+		if r.NowName() != c.nowName || r.NowFootprint() != c.nowFP || r.ShowDesc() != c.showDesc {
+			t.Errorf("%s: now %q fp %q desc %v", c.name, r.NowName(), r.NowFootprint(), r.ShowDesc())
+		}
+		if g := marks(r.NowWords(), true); strings.Join(g, "|") != strings.Join(c.gone, "|") {
+			t.Errorf("%s: gone %q, want %q", c.name, g, c.gone)
+		}
+		if n := marks(r.PropWords(), false); strings.Join(n, "|") != strings.Join(c.isNew, "|") {
+			t.Errorf("%s: new %q, want %q", c.name, n, c.isNew)
+		}
+	}
+}

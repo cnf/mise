@@ -11,6 +11,13 @@ document.addEventListener('submit',e=>{
   if(!confirm(m))e.preventDefault();
 },true);
 
+/* Naming review: the proposed name shows as a word diff; a click swaps in the
+   real input (it is in the form all along, so a no-JS submit still works). */
+document.querySelectorAll('.nprop .npn').forEach(s=>s.addEventListener('click',()=>{
+  const i=s.parentElement.querySelector('.npi');s.hidden=true;i.hidden=false;i.focus();
+  i.addEventListener('input',()=>{const a=s.closest('.nrow').querySelector('input[value=accept]');if(a)a.checked=true});
+}));
+
 const fit=d=>{const i=d.querySelector('img');if(!i.naturalWidth)return;
   const w=i.naturalWidth,h=i.naturalHeight,cw=d.parentElement.clientWidth||w,maxH=352;
   const k=Math.min(1,cw/h,maxH/w);   /* turned: visual size is h x w */

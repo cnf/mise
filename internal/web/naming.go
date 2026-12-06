@@ -33,6 +33,90 @@ type namingRow struct {
 	// AssistStale: the answer came from an older version of the
 	// assistant's instructions.
 	AssistStale bool
+	Footprint   string // from the board import
+}
+
+// diffWord is one word of a name, marked for the review's word diff: Gone on
+// the current name (it is not in the proposal), New on the proposal (it is
+// not in the current name or footprint).
+type diffWord struct {
+	Text      string
+	Gone, New bool
+}
+
+// diffTokens splits at spaces, _, -, and parentheses, case-folded, so "0805"
+// in a proposal is found inside "R_0805_2012Metric".
+func diffTokens(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return r == ' ' || r == '_' || r == '-' || r == '(' || r == ')'
+	})
+}
+
+func tokenSet(s string) map[string]bool {
+	m := map[string]bool{}
+	for _, t := range diffTokens(s) {
+		m[t] = true
+	}
+	return m
+}
+
+// NowName is the current name without the footprint an import appends to it:
+// "2.7kΩ (R_0805_…)" → "2.7kΩ".
+func (r namingRow) NowName() string {
+	if r.Footprint != "" {
+		if s, ok := strings.CutSuffix(r.Part.Name, " ("+r.Footprint+")"); ok {
+			return s
+		}
+	}
+	return r.Part.Name
+}
+
+// NowFootprint is the footprint to show under the name, unless the name is
+// the footprint already.
+func (r namingRow) NowFootprint() string {
+	if r.Footprint == r.NowName() {
+		return ""
+	}
+	return r.Footprint
+}
+
+// ShowDesc: the description says something the name and footprint don't.
+func (r namingRow) ShowDesc() bool {
+	d := r.Part.Description
+	return d != "" && d != r.Footprint && !strings.Contains(r.Part.Name, d)
+}
+
+// NowWords marks the words of the current name the proposal drops.
+func (r namingRow) NowWords() []diffWord {
+	prop := tokenSet(r.Proposed)
+	var out []diffWord
+	for _, w := range strings.Fields(r.NowName()) {
+		gone := true
+		for _, t := range diffTokens(w) {
+			if prop[t] {
+				gone = false
+			}
+		}
+		out = append(out, diffWord{Text: w, Gone: gone})
+	}
+	return out
+}
+
+// PropWords marks the words of the proposal that are new: not in the
+// current name or its footprint.
+func (r namingRow) PropWords() []diffWord {
+	now := tokenSet(r.Part.Name + " " + r.Footprint)
+	var out []diffWord
+	for _, w := range strings.Fields(r.Proposed) {
+		isNew := false
+		for _, t := range diffTokens(w) {
+			if !now[t] {
+				isNew = true
+			}
+		}
+		out = append(out, diffWord{Text: w, New: isNew})
+	}
+	return out
 }
 
 // changedFields lists the template fields where b differs from a.
@@ -363,7 +447,7 @@ func namingRows(parts []store.Part, tmpl string, assisted map[int64]store.PartFi
 			continue
 		}
 		f := naming.WithRecordMPN(naming.Extract(a.Refs, a.Value, a.Footprint), p.MPN)
-		row := namingRow{Part: p}
+		row := namingRow{Part: p, Footprint: a.Footprint}
 		if pf, ok := assisted[p.ID]; ok {
 			var af naming.Fields
 			if json.Unmarshal([]byte(pf.Fields), &af) == nil {

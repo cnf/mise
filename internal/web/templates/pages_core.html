@@ -98,79 +98,78 @@
 {{if .ImportErr}}<p class="warn small">the board was imported, but its layout could not be attached to the manual: {{.ImportErr}}</p>{{end}}
 {{if .Answered}}<p class="ok small">{{.Answered}} name{{if ne .Answered "1"}}s{{end}} answered.</p>{{end}}
 {{if .Merged}}<p class="ok small">{{.Merged}} parts merged into one.</p>{{end}}
-{{if .Assist.Running}}<p class="ok small">the assistant is reading parts: {{.Assist.Done}} of {{.Assist.Total}} so far. This page refreshes itself; answered parts show up below as they come in.</p>
-<meta http-equiv="refresh" content="3">
-{{else if .Assist.Total}}<p class="ok small">the assistant read {{.Assist.Done}} of {{.Assist.Total}} parts; its proposals are below for review.</p>{{end}}
 {{if .Assist.Err}}<p class="warn small">the assistant had a problem: {{.Assist.Err}}</p>{{end}}
-<p class="lede">Proposed names from the template below. Nothing changes until you press a button. Mark only the exceptions, then take the rest: typing in a name accepts it as typed. Board labels (GND, Boot, UART) name a net, not the part, so they are left out. A name you kept or edited is asked again only if a template change proposes something different.</p>
+
+{{/* one strip for what acts on the whole list: the template and the assistant */}}
+<div class="nbar">
+  <details class="ntpl">
+    <summary><span class="muted small">Template</span> <code>{{.Template}}</code> <span class="ntl small">edit</span></summary>
+    <form method="post">
+      <input name="template" value="{{.Template}}" style="width:28rem">
+      <button name="_action" value="template">Save template</button>
+      <div class="muted small">Fields: {{range $i, $f := .Fields}}{{if $i}} {{end}}<code>{{"{"}}{{$f}}{{"}"}}</code>{{end}}. Empty fields drop out. Blank restores the default, <code>{{.Default}}</code>. Board labels (GND, Boot, UART) name a net, not the part, so they are left out.</div>
+    </form>
+  </details>
+  {{if .HasAssistant}}
+  <form method="post" class="nasst">
+    {{if .Assist.Running}}<span class="ok small">assistant reading: {{.Assist.Done}} of {{.Assist.Total}}</span><meta http-equiv="refresh" content="3">
+    <button disabled>Assistant running…</button>
+    {{else}}{{if .Assist.Total}}<span class="ok small">assistant read {{.Assist.Done}} of {{.Assist.Total}}</span>{{end}}
+    <button name="_action" value="assist" title="It re-reads value and footprint into the template's fields{{if .Assembly}} for this board's parts{{end}}. Nothing is renamed until you answer.">Ask the assistant</button>
+    {{if .Stale}}<button class="ghost" name="_action" value="reassist">Ask again for {{.Stale}} stale</button>{{end}}{{end}}
+    {{if .AnyAssisted}}<button class="ghost" name="_action" value="unassist" title="back to the rules">Drop its answers</button>{{end}}
+  </form>
+  {{end}}
+</div>
 
 {{if .Pending}}
 <form method="post">
 <div class="card panel">
-  <div class="hd2"><h2>To review</h2><span class="n">{{len .Pending}}</span></div>
-  <table>
-  <tr><th>Now</th><th>Proposed (editable)</th><th>Answer</th></tr>
+  <div class="hd2"><h2>To review</h2><span class="n">{{len .Pending}}</span>
+    <span class="r muted small"><span class="nkey nkey-chg"></span>assistant changed <span class="nkey nkey-stale"></span>older instructions</span></div>
+  <div class="nrv nhead"><div class="nnow">Now</div><div></div><div>Proposed — click to edit</div><div class="nc">accept</div><div class="nc">keep</div></div>
   {{range .Pending}}
-  <tr>
-    <td class="small muted"><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td>
-    <td><input name="name_{{.Part.ID}}" value="{{.Proposed}}" style="width:22rem">{{if .Assisted}}{{template "assistLabel" .}}{{end}}</td>
-    <td class="small">
-      <label><input type="radio" name="ans_{{.Part.ID}}" value="accept"> accept</label>
-      <label><input type="radio" name="ans_{{.Part.ID}}" value="keep"> keep as is</label>
-    </td>
-  </tr>
+  <div class="nrv nrow{{if .AssistStale}} nstale{{else if .AssistChanged}} nchg{{end}}">
+    <div class="nnow"><a href="/parts/{{.Part.ID}}" class="nnm">{{range .NowWords}}<span{{if .Gone}} class="wgone"{{end}}>{{.Text}}</span> {{end}}</a>
+      {{with .NowFootprint}}<div class="nds">{{.}}</div>{{end}}
+      {{if .ShowDesc}}<div class="nds">{{.Part.Description}}</div>{{end}}</div>
+    <div class="narr">→</div>
+    <div class="nprop">
+      <span class="npn" title="click to edit">{{range .PropWords}}<span class="{{if .New}}wnew{{else}}wsame{{end}}">{{.Text}}</span> {{end}}</span>
+      <input class="npi" name="name_{{.Part.ID}}" value="{{.Proposed}}" hidden>
+      {{if .Assisted}}{{template "assistLabel" .}}{{end}}</div>
+    <div class="nc"><input type="radio" name="ans_{{.Part.ID}}" value="accept" aria-label="accept"></div>
+    <div class="nc"><input type="radio" name="ans_{{.Part.ID}}" value="keep" aria-label="keep as is"></div>
+  </div>
   {{end}}
-  </table>
-  <div class="pad">
+  <div class="pad nfoot">
     <button name="_action" value="accept_rest">Accept the rest</button>
     <button class="ghost" name="_action" value="keep_rest">Keep the rest as is</button>
     <button class="ghost" name="_action" value="apply">Apply marked only</button>
-    <span class="muted small">Rows you marked or edited keep your answer either way.</span>
+    <span class="muted small">Nothing changes until you press one. Rows you marked or edited keep your answer.</span>
   </div>
 </div>
 </form>
 {{else}}<p class="muted">Nothing to review.</p>{{end}}
 
-{{if .HasAssistant}}
-<form method="post" class="pad">
-  {{if .Assist.Running}}<button disabled>Assistant running…</button>{{else}}<button name="_action" value="assist">Ask the assistant</button>{{if .Stale}} <button class="ghost" name="_action" value="reassist">Ask again for the {{.Stale}} from older instructions</button>{{end}}{{end}}
-  {{if .AnyAssisted}}<button class="ghost" name="_action" value="unassist">Drop its answers (back to the rules)</button>{{end}}
-  <span class="muted small">It re-reads value and footprint into the template's fields{{if .Assembly}} for this board's parts{{end}}. Its proposals land in the list above like any other; nothing is renamed until you answer.</span>
-</form>
-{{end}}
-
 {{if .Clashing}}
 <div class="card panel">
-  <div class="hd2"><h2>Same name — likely duplicates</h2><span class="n">{{len .Clashing}}</span></div>
-  <div class="pad muted small">Each group would get the same name, and names are unique, so they merge into one part. The kept part takes over every assembly line, option and board match of the others; on one board their lines combine (quantities add up, refs join). Empty fields on the kept part are filled from the others. Untick any part that really is different.</div>
+  <div class="hd2"><h2>Same name — likely duplicates</h2><span class="n">{{len .Clashing}}</span>
+    <span class="r muted small" title="Names are unique, so each group merges into one part. The kept part takes over every assembly line, option and board match of the others; on one board their lines combine (quantities add up, refs join). Empty fields on the kept part are filled from the others.">untick a part that really is different</span></div>
   {{range $g, $grp := .Clashing}}
-  <form method="post" onsubmit="return confirm('Merge the ticked parts into the kept one? The others are deleted.')">
+  <form method="post" class="ngrp" onsubmit="return confirm('Merge the ticked parts into the kept one? The others are deleted.')">
   <input type="hidden" name="_group" value="{{$g}}">
-  <table>
-  <tr><th colspan="3"><input name="mname_{{$g}}" value="{{$grp.Proposed}}" style="width:22rem"></th></tr>
-  {{range $i, $r := $grp.Rows}}<tr>
-    <td class="small"><label><input type="checkbox" name="merge_{{$g}}" value="{{$r.Part.ID}}" checked> merge</label></td>
-    <td class="small"><label><input type="radio" name="keep_{{$g}}" value="{{$r.Part.ID}}"{{if eq $i 0}} checked{{end}}> keep</label></td>
-    <td class="small muted"><a href="/parts/{{$r.Part.ID}}">{{$r.Part.Name}}</a>{{if $r.Assisted}}{{template "assistLabel" $r}}{{end}}</td>
-  </tr>{{end}}
-  </table>
-  <div class="pad"><button name="_action" value="merge">Merge</button></div>
+  <div class="ngname"><input name="mname_{{$g}}" value="{{$grp.Proposed}}" style="width:22rem"> <button name="_action" value="merge">Merge</button></div>
+  <div class="nmr nhead"><div class="nc">merge</div><div class="nc">keep</div><div></div></div>
+  {{range $i, $r := $grp.Rows}}<div class="nmr">
+    <div class="nc"><input type="checkbox" name="merge_{{$g}}" value="{{$r.Part.ID}}" checked aria-label="merge"></div>
+    <div class="nc"><input type="radio" name="keep_{{$g}}" value="{{$r.Part.ID}}"{{if eq $i 0}} checked{{end}} aria-label="keep"></div>
+    <div><a href="/parts/{{$r.Part.ID}}">{{$r.NowName}}</a>{{with $r.NowFootprint}}<div class="nds">{{.}}</div>{{end}}{{if $r.Assisted}}{{template "assistLabel" $r}}{{end}}</div>
+  </div>{{end}}
   </form>
   {{end}}
 </div>
 {{end}}
-
-<details class="card panel">
-  <summary class="hd2"><h2>Name template</h2><span class="r muted small">{{.Template}}</span></summary>
-  <div class="pad">
-  <form method="post">
-    <div class="row"><label>Electronic parts</label>
-      <input name="template" value="{{.Template}}" style="width:28rem"></div>
-    <div class="row"><label></label><span class="muted small">Fields: {{range $i, $f := .Fields}}{{if $i}} {{end}}<code>{{"{"}}{{$f}}{{"}"}}</code>{{end}}. Empty fields drop out. Blank restores the default, <code>{{.Default}}</code>.</span></div>
-    <div class="row"><label></label><span><button name="_action" value="template">Save template</button></span></div>
-  </form>
-  </div>
-</details>
 
 {{if .Settled}}
 <details class="card panel">
