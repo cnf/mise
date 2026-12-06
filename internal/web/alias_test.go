@@ -123,3 +123,72 @@ func TestAliasMigrationBackfills(t *testing.T) {
 		t.Errorf("%d aliases after backfill, want 1 (parts without import data get none)", n)
 	}
 }
+
+// TestReimportKeepsStepPicks: re-importing a board updates its lines in place,
+// so a manual step that uses them still does. It used to delete and re-insert
+// every line, and step_line cascades, so each re-import emptied the steps.
+func TestReimportKeepsStepPicks(t *testing.T) {
+	raw := fixtureBoard(t)
+	db, err := store.OpenDB(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	must := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	count := func(q string, args ...any) (n int) {
+		t.Helper()
+		if err := db.QueryRow(q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	first, err := ibom.Import(db, raw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	asm := first.AssemblyID
+	lines := count(`SELECT COUNT(*) FROM assembly_line WHERE assembly_id=?`, asm)
+	if first.Added != lines || first.Kept != 0 || first.Removed != 0 {
+		t.Fatalf("first import: %+v for %d lines", first, lines)
+	}
+
+	// a step using every line, a line that is no longer on the board, a line
+	// whose part changed (same designators, new value), and a hand-added
+	// sub-assembly line
+	must(`INSERT INTO manual_step (id,assembly_id,item_type) VALUES (1,?,'note')`, asm)
+	must(`INSERT INTO step_line (step_id,line_id,qty) SELECT 1,id,qty FROM assembly_line WHERE assembly_id=?`, asm)
+	must(`INSERT INTO part (id,name,kind) VALUES (900,'gone','electronic'),(901,'old value','electronic')`)
+	must(`INSERT INTO assembly_line (id,assembly_id,item_type,part_id,qty,notes) VALUES (9000,?,'part',900,1,'X99')`, asm)
+	must(`INSERT INTO step_line (step_id,line_id,qty) VALUES (1,9000,1)`)
+	var changedLine, boardPart int64
+	if err := db.QueryRow(`SELECT id, part_id FROM assembly_line WHERE assembly_id=? AND id<>9000 ORDER BY id LIMIT 1`, asm).Scan(&changedLine, &boardPart); err != nil {
+		t.Fatal(err)
+	}
+	must(`UPDATE assembly_line SET part_id=901 WHERE id=?`, changedLine)
+	must(`INSERT INTO assembly (id,name) VALUES (500,'cable')`)
+	must(`INSERT INTO assembly_line (assembly_id,item_type,child_assembly_id,qty) VALUES (?,'assembly',500,1)`, asm)
+	picks := count(`SELECT COUNT(*) FROM step_line WHERE step_id=1`)
+
+	again, err := ibom.Import(db, raw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.AssemblyID != asm || again.Kept != lines || again.Added != 0 || again.Removed != 1 {
+		t.Errorf("re-import: %+v, want %d kept, 0 added, 1 removed", again, lines)
+	}
+	if got := count(`SELECT COUNT(*) FROM step_line WHERE step_id=1`); got != picks-1 {
+		t.Errorf("step picks after re-import: %d, want %d (only the removed line's)", got, picks-1)
+	}
+	if got := count(`SELECT part_id FROM assembly_line WHERE id=?`, changedLine); int64(got) != boardPart {
+		t.Errorf("line on the same designators kept part %d, want the board's %d", got, boardPart)
+	}
+	if got := count(`SELECT COUNT(*) FROM assembly_line WHERE assembly_id=? AND item_type='assembly'`, asm); got != 1 {
+		t.Errorf("hand-added sub-assembly line: %d left, want 1", got)
+	}
+}
