@@ -87,3 +87,24 @@ func TestRenderTemplate(t *testing.T) {
 		t.Errorf("resistor with record mpn: %q", got)
 	}
 }
+
+func TestLabel(t *testing.T) {
+	for _, c := range []struct {
+		ref, value, fp, want string
+	}{
+		{"SW1", "Boot", "SW_Push_1P1T_NO_CK_KMR2", "Boot"},
+		{"TP1", "GND", "TestPoint_Keystone_Miniature_5015_SurfaceMount", "GND"},
+		{"D2", "3V3", "LED_0805_2012Metric", "3V3"},
+		{"J3", "I^{2}C", "JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical", "I^{2}C"},
+		{"F1", "Fuse 5A", "Fuseholder_Blade_Mini_Keystone_3568", "Fuse 5A"},
+		{"R1", "10kΩ", "R_0805_2012Metric", ""},
+		{"C1", "100μF 50V", "CP_Radial_D8.0mm_P3.50mm", ""},
+		{"U1", "AP2112K-3.3", "SOT-23-5", ""},
+		{"U2", "ESP32-S3-WROOM-1", "ESP32-S3-WROOM-1", ""},
+		{"R9", "?Ω", "R_0805_2012Metric", "?Ω"},
+	} {
+		if got := Label([]string{c.ref}, c.value, c.fp); got != c.want {
+			t.Errorf("Label(%s %q) = %q, want %q", c.ref, c.value, got, c.want)
+		}
+	}
+}
