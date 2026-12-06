@@ -21,9 +21,6 @@ type Fields struct {
 	Package string `json:"package"` // short package: "0805", "SOT-23-5", "Keystone 5015"
 }
 
-// TemplateFields lists the placeholders a template may use, for the editor.
-var TemplateFields = []string{"prefix", "mpn", "value", "rating", "package"}
-
 // DefaultTemplate is the electronic-part name until the user edits it.
 const DefaultTemplate = "{prefix} {mpn} {value} {rating} {package}"
 
@@ -160,42 +157,48 @@ func shortPackage(fp string) string {
 
 var placeholder = regexp.MustCompile(`\{(\w+)\}`)
 
-// Render fills a template's {placeholders} from f. Unknown placeholders and
-// empty fields render as nothing, and the leftover spaces collapse. A field
+// Render fills a template's {placeholders} from rule fields; see RenderValues.
+func Render(tmpl string, f Fields) string { return RenderValues(tmpl, f.Values()) }
+
+// RenderValues fills a template's {placeholders} from v. Unknown placeholders
+// and empty fields render as nothing, and the leftover spaces collapse. A field
 // that only repeats another (a bespoke footprint named after the part:
 // "ESP32-S3-WROOM-1" beside "ESP32-S3-WROOM-1U-N16R8") is left out; the
-// longer one stays.
-func Render(tmpl string, f Fields) string {
-	f = dedupe(f)
-	vals := map[string]string{
-		"prefix": f.Prefix, "value": f.Value, "rating": f.Rating,
-		"mpn": f.MPN, "package": f.Package,
-	}
+// longer one stays. Only the first line of tmpl is the format; the rest are
+// hints (see ParseTemplate).
+func RenderValues(tmpl string, v Values) string {
+	tmpl, _, _ = strings.Cut(tmpl, "\n")
+	v = dedupe(v)
 	out := placeholder.ReplaceAllStringFunc(tmpl, func(m string) string {
-		return vals[m[1:len(m)-1]]
+		return strings.TrimSpace(v[m[1:len(m)-1]])
 	})
 	return strings.Join(strings.Fields(out), " ")
 }
 
 // dedupe empties the shorter of any two of mpn, value and package where one
 // contains the other, ignoring case and separators. The assistant does not
-// always keep a part number in mpn, so all three are compared.
-func dedupe(f Fields) Fields {
-	fs := []*string{&f.MPN, &f.Value, &f.Package}
-	for i := range fs {
-		for j := i + 1; j < len(fs); j++ {
-			a, b := fs[i], fs[j]
-			if !repeats(*a, *b) {
+// always keep a part number in mpn, so all three are compared. Templates
+// without those fields are unaffected.
+func dedupe(in Values) Values {
+	v := Values{}
+	for k, x := range in {
+		v[k] = x
+	}
+	keys := []string{"mpn", "value", "package"}
+	for i := range keys {
+		for j := i + 1; j < len(keys); j++ {
+			a, b := keys[i], keys[j]
+			if !repeats(v[a], v[b]) {
 				continue
 			}
-			if len(squash(*a)) >= len(squash(*b)) {
-				*b = ""
+			if len(squash(v[a])) >= len(squash(v[b])) {
+				v[b] = ""
 			} else {
-				*a = ""
+				v[a] = ""
 			}
 		}
 	}
-	return f
+	return v
 }
 
 // WithRecordMPN prefers the part record's MPN when it is a more specific

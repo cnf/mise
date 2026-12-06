@@ -2,7 +2,6 @@ package web
 
 import (
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -129,10 +128,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if pid == nil {
-					kind := r.FormValue("new_part_kind")
-					if !slices.Contains(partKinds, kind) {
-						kind = "other"
-					}
+					kind := normKind(r.FormValue("new_part_kind"))
 					nid, e := store.UpsertPart(s.db, &store.Part{Name: name, Kind: kind, Currency: "EUR", Attrs: "{}", Unit: strings.TrimSpace(r.FormValue("new_part_unit"))})
 					if e != nil {
 						http.Error(w, e.Error(), 500)
@@ -243,7 +239,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "assembly_view.html", map[string]any{
 		"Assembly": a, "Lines": ls, "Parts": parts, "All": all,
-		"Back": "/assemblies/" + strconv.FormatInt(id, 10), "Kinds": partKinds,
+		"Back": "/assemblies/" + strconv.FormatInt(id, 10), "Kinds": s.kinds(),
 		"Edit": edit,
 		// the import redirect reports what happened, so the page says it rather
 		// than leaving you to infer it

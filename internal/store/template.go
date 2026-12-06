@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"sort"
 	"strings"
 )
 
@@ -26,6 +27,54 @@ func SetNameTemplate(db *sql.DB, kind, tmpl string) error {
 	_, err := db.Exec(`INSERT INTO name_template (kind, template) VALUES (?,?)
 		ON CONFLICT(kind) DO UPDATE SET template=excluded.template`, kind, strings.TrimSpace(tmpl))
 	return err
+}
+
+// NameTemplates maps every kind with a stored template to its text.
+func NameTemplates(db *sql.DB) (map[string]string, error) {
+	rows, err := db.Query(`SELECT kind, template FROM name_template`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, t string
+		if err := rows.Scan(&k, &t); err != nil {
+			return nil, err
+		}
+		out[k] = t
+	}
+	return out, rows.Err()
+}
+
+// PartKinds lists the kinds in use on parts or templates, plus extra, sorted
+// and without duplicates. Kinds are open text; this is what forms suggest.
+func PartKinds(db *sql.DB, extra ...string) ([]string, error) {
+	rows, err := db.Query(`SELECT kind FROM part UNION SELECT kind FROM name_template`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	var out []string
+	add := func(k string) {
+		if k = strings.TrimSpace(k); k != "" && !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		add(k)
+	}
+	for _, k := range extra {
+		add(k)
+	}
+	sort.Strings(out)
+	return out, rows.Err()
 }
 
 // NameDecisions maps part id to the proposed name the user already answered.

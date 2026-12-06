@@ -338,6 +338,13 @@ CREATE TABLE IF NOT EXISTS part_fields (
 	{"014_part_fields_prompt", `
 ALTER TABLE part_fields ADD COLUMN prompt TEXT NOT NULL DEFAULT '';
 `, nil},
+
+	// 015: naming values the user typed for a part (JSON object, placeholder
+	// name -> value). They outrank the assistant and the rules, and are the
+	// way to name a part when no assistant is configured.
+	{"015_part_fields_own", `
+ALTER TABLE part_fields ADD COLUMN own TEXT NOT NULL DEFAULT '{}';
+`, nil},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any

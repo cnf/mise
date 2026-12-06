@@ -68,7 +68,7 @@ func TestNamingReview(t *testing.T) {
 	if name(1) != "2.7kΩ ("+fp+")" {
 		t.Fatal("viewing the review renamed a part")
 	}
-	for _, want := range []string{`name="name_1"`, `name="name_2"`, `name="name_3"`, "likely duplicates", "M3x20 Hex"} {
+	for _, want := range []string{`name="name_1"`, `name="name_2"`, `name="name_3"`, "likely duplicates", `href="/parts/naming?kind=fastener"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("review page missing %q", want)
 		}
@@ -232,11 +232,17 @@ func TestNamingRowsFlagDuplicates(t *testing.T) {
 		{ID: 3, Name: "1k", Kind: "electronic", Attrs: `{"refs":["R5"],"value":"1k","footprint":"R_0805_2012Metric"}`},
 		{ID: 4, Name: "JST XH 3pin", Kind: "electronic", Attrs: `{}`},
 	}
-	rows, unc := namingRows(parts, "{prefix} {mpn} {value} {rating} {package}", nil)
-	if len(rows) != 3 || len(unc) != 1 {
-		t.Fatalf("got %d rows, %d uncovered; want 3, 1", len(rows), len(unc))
+	rows := namingRows(parts, "{prefix} {mpn} {value} {rating} {package}", nil)
+	if len(rows) != 4 {
+		t.Fatalf("got %d rows, want 4", len(rows))
 	}
 	for _, r := range rows {
+		if r.Part.ID == 4 {
+			if !r.Empty || r.Pending() {
+				t.Errorf("a part with no board data and no values should wait, got %+v", r)
+			}
+			continue
+		}
 		want := 0
 		if r.Part.ID != 3 {
 			want = 1

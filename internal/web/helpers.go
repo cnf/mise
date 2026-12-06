@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/cnf/mise/internal/store"
 )
 
 func idFromPath(path, prefix string) (int64, error) {
@@ -93,7 +95,27 @@ func sanitizeFile(s string) string {
 	}, s)
 }
 
-var partKinds = []string{"fastener", "extrusion", "printed", "sheetmetal", "electronic", "belt", "wire", "switch", "other"}
+// baseKinds are offered as kind suggestions even before any part uses them.
+// Kinds are open text: anything typed becomes a kind.
+var baseKinds = []string{"electronic", "fastener", "other"}
+
+// normKind is how a typed kind is stored: trimmed and lower-case, so
+// "Fastener" and "fastener " are one kind. Blank is "other".
+func normKind(k string) string {
+	if k = strings.ToLower(strings.TrimSpace(k)); k == "" {
+		return "other"
+	}
+	return k
+}
+
+// kinds lists the kinds to suggest: those in use plus baseKinds.
+func (s *Server) kinds() []string {
+	k, err := store.PartKinds(s.db, baseKinds...)
+	if err != nil {
+		return baseKinds
+	}
+	return k
+}
 
 // isPieces reports whether a unit is the default "count of things".
 func isPieces(unit string) bool {

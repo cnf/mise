@@ -68,9 +68,9 @@ func TestTemplatesParseAndRender(t *testing.T) {
 
 	pages := map[string]any{
 		"home.html":       map[string]any{"Parts": parts, "Assemblies": asms, "Builds": builds, "PartCount": len(parts), "AsmCount": len(asms), "BuildCount": len(builds)},
-		"parts.html":      map[string]any{"Parts": parts, "Q": "", "Kinds": partKinds},
-		"part_edit.html":  map[string]any{"Part": &store.Part{Currency: "EUR", Kind: "other", Attrs: "{}"}, "Kinds": partKinds},
-		"part_view.html":  map[string]any{"Part": &store.Part{ID: 1, Name: "M4x20", Kind: "fastener", Attrs: "{}}"}, "Kinds": partKinds},
+		"parts.html":      map[string]any{"Parts": parts, "Q": "", "Kinds": baseKinds},
+		"part_edit.html":  map[string]any{"Part": &store.Part{Currency: "EUR", Kind: "other", Attrs: "{}"}, "Kinds": baseKinds},
+		"part_view.html":  map[string]any{"Part": &store.Part{ID: 1, Name: "M4x20", Kind: "fastener", Attrs: "{}}"}, "Kinds": baseKinds},
 		"assemblies.html": map[string]any{"Rows": []any{}},
 		"assembly_edit.html": map[string]any{
 			"Assembly": frame, "Parts": parts, "All": asms,
