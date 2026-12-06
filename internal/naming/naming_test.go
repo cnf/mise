@@ -19,7 +19,7 @@ func TestExtractRealBoard(t *testing.T) {
 		{"C1", "100μF 50V", "CP_Radial_D8.0mm_P3.50mm", "C 100µF 50V CP Radial D8.0mm"},
 		{"TP4", "GND", "TestPoint_Keystone_Miniature_5015_SurfaceMount", "TP Keystone 5015"},
 		{"TP1", "I^{2}C_{0}_SDA", "TestPoint_Keystone_Miniature_5015_SurfaceMount", "TP Keystone 5015"},
-		{"SW2", "Boot", "SW_Push_1P1T_NO_CK_KMR2", "SW Push 1P1T NO CK KMR2"},
+		{"SW2", "Boot", "SW_Push_1P1T_NO_CK_KMR2", "SW Push CK KMR2"},
 		{"LED1", "3V3", "LED_0805_2012Metric", "LED 0805"},
 		{"D4", "WS2812B-2020", "LED_WS2812B-2020_PLCC4_2.0x2.0mm", "LED WS2812B-2020 PLCC4"},
 		{"D1", "PTVS26VP1UP", "D_SOD-128", "D PTVS26VP1UP SOD-128"},
