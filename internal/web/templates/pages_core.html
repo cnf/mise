@@ -107,12 +107,16 @@
 
 {{/* one strip for what acts on the whole list: the template and the assistant */}}
 <div class="nbar">
-  <details class="ntpl"{{if or (not .Template) .Problems}} open{{end}}>
+  <details class="ntpl"{{if or (not .Template) .Problems .HasSuggested}} open{{end}}>
     <summary><span class="muted small">Template for {{.Kind}}</span> {{if .Format}}<code>{{.Format}}</code> <span class="ntl small">edit</span>{{if .Problems}} <span class="warn small">{{len .Problems}} problem{{if gt (len .Problems) 1}}s{{end}}</span>{{end}}{{else}}<span class="warn small">none yet — {{.Kind}} parts are left as they are</span>{{end}}</summary>
     <form method="post" action="{{.Back}}">
-      <textarea name="template" rows="5" style="width:34rem" placeholder="{thread}x{length} {head}&#10;thread: metric thread, e.g. M3&#10;length: shaft length in mm, number only&#10;head: head style, e.g. PanHead">{{.Template}}</textarea>
-      {{if .Problems}}<ul class="warn small">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
-      <div><button name="_action" value="template">Save template</button></div>
+      {{if .HasSuggested}}<div class="ok small">Suggested by the assistant, not saved yet: edit it, then save{{if .Template}} (it replaces the template below it was suggested over){{end}}.{{with .Suggested.Note}} <span class="muted">{{.}}</span>{{end}}</div>{{end}}
+      <textarea name="template" rows="6" style="width:34rem" placeholder="{thread}&lt;x{length}&gt; {head}&#10;thread: metric thread, e.g. M3&#10;length: shaft length in mm, number only&#10;head: head style, e.g. PanHead">{{if .HasSuggested}}{{.Suggested.Text}}{{else}}{{.Template}}{{end}}</textarea>
+      {{if .HasSuggested}}{{if .SuggestedProblems}}<ul class="warn small">{{range .SuggestedProblems}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if .Template}}<div class="muted small">Saved now: <code>{{.Format}}</code></div>{{end}}
+      {{else if .Problems}}<ul class="warn small">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
+      <div><button name="_action" value="template">Save template</button>
+        {{if .HasAssistant}}<button class="ghost" name="_action" value="suggest_template" formnovalidate title="The assistant looks at the names and descriptions of the {{.Kind}} parts and proposes a template with a hint per field. Nothing is saved until you press Save. Takes a few seconds.">{{if .HasSuggested}}Suggest another{{else}}Suggest a template{{end}}</button>{{end}}
+        {{if .HasSuggested}}<button class="ghost" name="_action" value="drop_suggestion">Discard suggestion</button>{{end}}</div>
       <div class="muted small">First line: the name, with a <code>{field}</code> for each fact. Every further line, <code>field: hint</code>, tells the assistant what goes in that field. The fields are whatever you write; empty ones drop out of the name. Text in <code>&lt;…&gt;</code> shows only when a field inside it has a value: <code>&lt;[{comment}]&gt;</code>, <code>{thread}&lt;x{length}&gt;</code>.
       {{if .Fields}}Now: {{range $i, $f := .Fields}}{{if $i}} {{end}}<code>{{"{"}}{{$f}}{{"}"}}</code>{{end}}.{{end}}
       {{if eq .Kind "electronic"}}Blank restores the default, <code>{{.Default}}</code>. Board labels (GND, Boot, UART) name a net, not the part, so they are left out.{{else}}Blank removes the template.{{end}}</div>
