@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/store"
 )
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {

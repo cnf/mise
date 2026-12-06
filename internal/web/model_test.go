@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // mkGLB builds a real, minimal but valid glTF binary: the JSON chunk holds an

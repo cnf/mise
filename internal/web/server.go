@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"strings"
 
-	"example.com/cnf/mise/internal/llm"
-	"example.com/cnf/mise/internal/md"
-	"example.com/cnf/mise/internal/naming"
-	"example.com/cnf/mise/internal/partdb"
+	"github.com/cnf/mise/internal/llm"
+	"github.com/cnf/mise/internal/md"
+	"github.com/cnf/mise/internal/naming"
+	"github.com/cnf/mise/internal/partdb"
 )
 
 //go:embed templates/*.html

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 func tick() []byte { return []byte{0x89, 'P', 'N', 'G', 1, 2, 3, 4} }

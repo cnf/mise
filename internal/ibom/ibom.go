@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"example.com/cnf/mise/internal/naming"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/naming"
+	"github.com/cnf/mise/internal/store"
 )
 
 var IbomRe = regexp.MustCompile(`pcbdata\s*=\s*JSON\.parse\(LZString\.decompressFromBase64\("([^"]+)"\)`)

@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/store"
 )
 
 // ResolvedStep is a step with its sub-assembly/slot reference already followed,

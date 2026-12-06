@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"example.com/cnf/mise/internal/partdb"
+	"github.com/cnf/mise/internal/partdb"
 )
 
 // TestProviderReferenceShapes guards a real API quirk: providerReference comes

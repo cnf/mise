@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/store"
 )
 
 // ---------- Gather (the flatten) ----------

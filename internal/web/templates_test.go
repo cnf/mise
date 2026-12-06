@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // parseTemplates mirrors main(): the same FuncMap and the same file set. If a

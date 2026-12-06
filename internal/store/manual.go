@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"example.com/cnf/mise/internal/mesh"
+	"github.com/cnf/mise/internal/mesh"
 )
 
 // ibomBlobRe matches the base64 LZString payload KiCad's InteractiveHtmlBom
