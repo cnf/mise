@@ -248,6 +248,7 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 		"HasAssistant": s.assist != nil, "Assist": s.job.status(), "AnyAssisted": anyAssisted(rows),
 		"Stale":    countStale(rows),
 		"Imported": r.URL.Query().Get("imported"), "ImportErr": r.URL.Query().Get("ibom_step_error"),
+		"Kept": r.URL.Query().Get("kept"), "Added": r.URL.Query().Get("added"), "Removed": r.URL.Query().Get("removed"),
 		"Assembly": (*store.Assembly)(nil),
 	}
 	if asmID != 0 {

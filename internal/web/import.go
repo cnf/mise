@@ -53,7 +53,8 @@ func (s *Server) ibomImport(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		id, n, err := ibom.ImportIBOM(s.db, raw, name)
+		res, err := ibom.Import(s.db, raw, name)
+		id, n := res.AssemblyID, res.Components
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
@@ -69,7 +70,7 @@ func (s *Server) ibomImport(w http.ResponseWriter, r *http.Request) {
 		}
 		// Land on the naming review for this board, so the generated names
 		// are answered while the import is fresh in mind.
-		http.Redirect(w, r, "/parts/naming?assembly="+strconv.FormatInt(id, 10)+"&imported="+strconv.Itoa(n)+stepNote, http.StatusSeeOther)
+		http.Redirect(w, r, "/parts/naming?assembly="+strconv.FormatInt(id, 10)+"&imported="+strconv.Itoa(n)+reimportNote(res)+stepNote, http.StatusSeeOther)
 		return
 	}
 	s.render(w, "ibom_import.html", map[string]any{})
@@ -103,4 +104,13 @@ func attachImportedIBOM(db *sql.DB, asmID int64, raw []byte) error {
 	}
 	_, err = store.AddDocument(db, stepID, "board.html", raw)
 	return err
+}
+
+// reimportNote reports, on a re-import, how many lines were kept, added and
+// removed; a first import adds everything and says nothing extra.
+func reimportNote(r ibom.Result) string {
+	if r.Kept == 0 && r.Removed == 0 {
+		return ""
+	}
+	return "&kept=" + strconv.Itoa(r.Kept) + "&added=" + strconv.Itoa(r.Added) + "&removed=" + strconv.Itoa(r.Removed)
 }

@@ -94,7 +94,7 @@
 {{define "naming.html"}}{{template "head" .}}
 <div class="crumb"><a href="/parts">Parts</a> › {{if .Assembly}}<a href="/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a> › {{end}}Naming</div>
 <h1>{{if .Assembly}}Name the parts of {{.Assembly.Name}}{{else}}Part naming{{end}}</h1>
-{{if .Imported}}<p class="ok small">imported {{.Imported}} components from the board{{if .Assembly}} — <a href="/assemblies/{{.Assembly.ID}}">go to the assembly</a>{{end}}.</p>{{end}}
+{{if .Imported}}<p class="ok small">imported {{.Imported}} components from the board{{if .Kept}}: {{.Kept}} lines kept, {{.Added}} added, {{.Removed}} removed{{if ne .Removed "0"}} (their manual steps no longer use them){{end}}{{end}}{{if .Assembly}} — <a href="/assemblies/{{.Assembly.ID}}">go to the assembly</a>{{end}}.</p>{{end}}
 {{if .ImportErr}}<p class="warn small">the board was imported, but its layout could not be attached to the manual: {{.ImportErr}}</p>{{end}}
 {{if .Answered}}<p class="ok small">{{.Answered}} name{{if ne .Answered "1"}}s{{end}} answered.</p>{{end}}
 {{if .Merged}}<p class="ok small">{{.Merged}} parts merged into one.</p>{{end}}
