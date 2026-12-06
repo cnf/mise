@@ -1,4 +1,4 @@
-module example.com/cnf/mise
+module github.com/cnf/mise
 
 go 1.26.0
 

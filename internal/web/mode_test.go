@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // Read mode is the default; edit mode is opt-in (?edit=1). This is the rule the

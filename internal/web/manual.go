@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/mesh"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/mesh"
+	"github.com/cnf/mise/internal/store"
 )
 
 // ---------- manual ----------

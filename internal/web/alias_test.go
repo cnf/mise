@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/ibom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/ibom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // fixtureBoard wraps the committed pcbdata blob into the minimal file shape

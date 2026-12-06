@@ -3,7 +3,7 @@ package web
 import (
 	"testing"
 
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/store"
 )
 
 // TestSearchByValue: searching "100pf" finds a part written "0.1nF", in its

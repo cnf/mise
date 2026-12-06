@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/ibom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/ibom"
+	"github.com/cnf/mise/internal/store"
 )
 
 func post(t *testing.T, h http.Handler, path string, form url.Values) *httptest.ResponseRecorder {

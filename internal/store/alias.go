@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"example.com/cnf/mise/internal/value"
+	"github.com/cnf/mise/internal/value"
 )
 
 // A part alias is one raw way a board names a part: the value text (as its

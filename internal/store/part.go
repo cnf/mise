@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"example.com/cnf/mise/internal/value"
+	"github.com/cnf/mise/internal/value"
 )
 
 type Part struct {

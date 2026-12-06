@@ -9,9 +9,9 @@ import (
 	"net/url"
 	"strconv"
 
-	"example.com/cnf/mise/internal/ibom"
-	"example.com/cnf/mise/internal/partdb"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/ibom"
+	"github.com/cnf/mise/internal/partdb"
+	"github.com/cnf/mise/internal/store"
 )
 
 // ---------- part-db / ibom ----------

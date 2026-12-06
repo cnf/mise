@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"example.com/cnf/mise/internal/value"
+	"github.com/cnf/mise/internal/value"
 )
 
 // Fields are the facts a name is built from. Empty fields drop out of the

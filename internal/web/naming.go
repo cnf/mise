@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"example.com/cnf/mise/internal/naming"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/naming"
+	"github.com/cnf/mise/internal/store"
 )
 
 // namingRow is one part on the naming page: what it is called now and what the

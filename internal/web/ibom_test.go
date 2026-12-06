@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/ibom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/ibom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // TestImportKeepsTheBoardViewable is the fix for "there is no way to view the

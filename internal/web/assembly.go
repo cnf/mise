@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // ---------- assemblies ----------

@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"example.com/cnf/mise/internal/llm"
-	"example.com/cnf/mise/internal/store"
-	"example.com/cnf/mise/internal/web"
-	"example.com/cnf/mise/internal/xdg"
+	"github.com/cnf/mise/internal/llm"
+	"github.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/web"
+	"github.com/cnf/mise/internal/xdg"
 )
 
 func main() {

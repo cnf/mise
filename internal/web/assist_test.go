@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/store"
 )
 
 // fakeAssistant answers with fixed fields per board value and records what
