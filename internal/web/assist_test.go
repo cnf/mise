@@ -103,7 +103,7 @@ func TestNamingAssistant(t *testing.T) {
 	}
 
 	post(t, h, "/parts/naming", url.Values{"_action": {"unassist"}})
-	if page := get(t, h, "/parts/naming"); !strings.Contains(page, `value="SW Push 1P1T NO CK KMR2"`) {
+	if page := get(t, h, "/parts/naming"); !strings.Contains(page, `value="SW Push CK KMR2"`) {
 		t.Error("dropping the answers did not bring back the rule proposal")
 	}
 }

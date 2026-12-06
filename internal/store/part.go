@@ -33,7 +33,10 @@ func ListParts(db *sql.DB, q string) ([]Part, error) {
 	var args []any
 	if s := strings.TrimSpace(q); s != "" {
 		sqlStr += ` WHERE name LIKE ? OR description LIKE ? OR attrs LIKE ? OR mpn LIKE ? OR manufacturer LIKE ?`
-		like := "%" + s + "%"
+		// a space in the query also matches "_" or "-": KiCad footprints
+		// join words with underscores ("1P1T NO" finds SW_Push_1P1T_NO_...).
+		// LIKE's "_" matches any one character.
+		like := "%" + strings.Join(strings.Fields(s), "_") + "%"
 		args = append(args, like, like, like, like, like)
 	}
 	sqlStr += ` ORDER BY kind, name COLLATE NOCASE`

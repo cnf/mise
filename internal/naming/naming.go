@@ -113,6 +113,10 @@ var (
 	noiseToken = regexp.MustCompile(`^(?:SurfaceMount|Vertical|Horizontal|HandSolder|SMD|THT|Miniature|Pin1Left|Pin1Right|P[\d.]+mm|Pad.*|\d+Metric|[\d.]+x[\d.]+mm)$`)
 	// KiCad library prefixes that only repeat what the designator says
 	libToken = map[string]bool{"TestPoint": true, "SW": true}
+	// a switch's contact form (1P1T, SPST, NO, NC): true of nearly every
+	// tactile button, so it only lengthens the name; search still finds it
+	// in the footprint
+	switchContacts = regexp.MustCompile(`^(?:\dP\dT|[SD]P[SD]T|NO|NC)$`)
 )
 
 // shortPackage reduces a KiCad footprint to what tells parts apart: the size
@@ -126,8 +130,10 @@ func shortPackage(fp string) string {
 		return m[1]
 	}
 	var keep []string
+	isSwitch := strings.HasPrefix(fp, "SW_")
 	for i, tok := range strings.Split(fp, "_") {
-		if tok == "" || noiseToken.MatchString(tok) || (i == 0 && libToken[tok]) {
+		if tok == "" || noiseToken.MatchString(tok) || (i == 0 && libToken[tok]) ||
+			(isSwitch && switchContacts.MatchString(tok)) {
 			continue
 		}
 		keep = append(keep, tok)
