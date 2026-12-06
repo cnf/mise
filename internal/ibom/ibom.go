@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"example.com/cnf/mise/internal/naming"
 	"example.com/cnf/mise/internal/store"
 )
 
@@ -152,8 +153,16 @@ func ImportIBOM(db *sql.DB, raw []byte, name string) (int64, int, error) {
 		if err != nil {
 			return 0, 0, err
 		}
+		// the line note carries the refs, plus the board's label when the
+		// value is one ("SW1 (Boot)"): naming drops labels from part names,
+		// and a merge joins Boot and RST into one part, so this is where
+		// "which switch is which" survives.
+		note := strings.Join(refs, ", ")
+		if l := naming.Label(refs, value, footprint); l != "" {
+			note += " (" + l + ")"
+		}
 		if _, err := tx.Exec(`INSERT INTO assembly_line (assembly_id,sort,item_type,part_id,qty,notes)
-			VALUES (?,?,'part',?,?,?)`, asmID, sort, pid, float64(len(refs)), strings.Join(refs, ", ")); err != nil {
+			VALUES (?,?,'part',?,?,?)`, asmID, sort, pid, float64(len(refs)), note); err != nil {
 			return 0, 0, err
 		}
 		sort++

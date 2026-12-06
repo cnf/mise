@@ -83,6 +83,23 @@ func Extract(refs []string, rawValue, footprint string) Fields {
 	return f
 }
 
+// Label is the board's value when it is a schematic label rather than anything
+// Extract could use (GND, Boot, UART, 3V3): it says what the part does on this
+// board, so it belongs on the assembly line, not in the part's name. Empty when
+// the value went into a field. A holder's value ("Fuse 5A") is kept too: it
+// says what goes in the holder.
+func Label(refs []string, rawValue, footprint string) string {
+	raw := strings.TrimSpace(rawValue)
+	if raw == "" || raw == footprint {
+		return ""
+	}
+	f := Extract(refs, rawValue, footprint)
+	if f.Value != "" || f.Rating != "" || f.MPN != "" {
+		return ""
+	}
+	return raw
+}
+
 // looksLikePartNumber separates "AP2112K-3.3", "WS2812B-2020" from labels such
 // as "3V3", "12-24V", "I^{2}C", "Servo": at least five characters, two letters
 // and two digits, no spaces or KiCad markup.
