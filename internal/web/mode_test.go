@@ -281,8 +281,8 @@ func TestAddPartCreatesWhenMissing(t *testing.T) {
 		t.Error("same name (any case) must reuse the existing part")
 	}
 	post(url.Values{"new_part_name": {"Odd"}, "new_part_kind": {"bogus"}, "qty": {"1"}})
-	if ps, _ := store.ListParts(db, "Odd"); len(ps) != 1 || ps[0].Kind != "other" {
-		t.Errorf("unknown kind should fall back to other: %+v", ps)
+	if ps, _ := store.ListParts(db, "Odd"); len(ps) != 1 || ps[0].Kind != "bogus" {
+		t.Errorf("a typed kind should be kept as typed (kinds are open): %+v", ps)
 	}
 	lines, _ := store.Lines(db, ids["frame"])
 	n := 0

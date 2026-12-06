@@ -10,34 +10,51 @@ import (
 	"sync"
 )
 
-// PromptVersion identifies the assistant's current instructions: a short hash
-// of the system prompt and answer schema. Stored with each answer, it shows
-// which answers came from older instructions; any edit to either changes it.
+// PromptVersion identifies the assistant's built-in instructions: a short hash
+// of the system prompt. AnswerVersion adds the kind's template to it, and is
+// what is stored with each answer, so editing either marks answers as stale.
 var PromptVersion = func() string {
-	schema, _ := json.Marshal(assistSchema)
-	sum := sha256.Sum256(append([]byte(assistSystem), schema...))
+	sum := sha256.Sum256([]byte(assistSystem + electronicRules))
 	return hex.EncodeToString(sum[:4])
 }()
 
-// AskInput is one part as the assistant sees it: what the board said, what
-// the part record holds, and what the rules made of it.
+// AnswerVersion is PromptVersion for a given template text.
+func AnswerVersion(templateText string) string {
+	sum := sha256.Sum256([]byte(templateText))
+	return PromptVersion + "-" + hex.EncodeToString(sum[:3])
+}
+
+// AskInput is one part as the assistant sees it: what the part record holds,
+// what the board said (if it came from one), and what the rules made of it.
 type AskInput struct {
 	ID           int64    `json:"id"`
 	Name         string   `json:"current_name"`
-	Refs         []string `json:"refs"`
-	Value        string   `json:"board_value"`
-	Footprint    string   `json:"footprint"`
+	Kind         string   `json:"kind"`
+	Description  string   `json:"description,omitempty"`
 	MPN          string   `json:"mpn,omitempty"`
 	Manufacturer string   `json:"manufacturer,omitempty"`
-	Description  string   `json:"description,omitempty"`
-	Rules        Fields   `json:"rule_fields"`
+	Notes        string   `json:"notes,omitempty"`
+	Refs         []string `json:"refs,omitempty"`
+	Value        string   `json:"board_value,omitempty"`
+	Footprint    string   `json:"footprint,omitempty"`
+	Rules        Values   `json:"rule_fields,omitempty"`
 }
 
 // Suggestion is the assistant's reading of one part.
 type Suggestion struct {
-	ID     int64  `json:"id"`
-	Fields Fields `json:"fields"`
-	Note   string `json:"note"`
+	ID     int64
+	Fields Values
+	Note   string
+}
+
+// AskKind is what the assistant is told about the kind being named: its
+// template, names the user accepted, and the values already in use per
+// field, so its spelling follows the user's own.
+type AskKind struct {
+	Template Template
+	Text     string // the stored template text, for AnswerVersion
+	Examples []string
+	InUse    map[string][]string
 }
 
 // Asker is the one call the assistant needs; llm.Client satisfies it.
@@ -45,59 +62,66 @@ type Asker interface {
 	JSON(ctx context.Context, system, user, schemaName string, schema any) (string, error)
 }
 
-const assistSystem = `You clean up part names in an electronics/mechanical parts library.
-A part's name is rendered from a template over these fields; you only fill the fields, never the name:
-- prefix: schematic designator letters (R, C, L, D, LED, U, Q, J, SW, F, TP, Y, ...). Keep the rules' prefix unless it is clearly wrong. LEDs (including smart LEDs like WS2812) are always "LED", even though the schematic numbers them D1, D2: that is deliberate, do not change it to D.
-- value: component value with SI prefix and unit, no space: "2.7kΩ", "100nF", "10µH", "5A". Empty for parts without a value.
-- rating: a voltage or power rating the board states ("50V"); empty otherwise. Never invent one.
-- mpn: the manufacturer part number when the board or record gives one; empty otherwise. Never invent one. When the record's mpn is a more specific version of the board value (board "ESP32-S3-WROOM-1", record "ESP32-S3-WROOM-1U-N16R8"), use the record's: the suffix is the exact variant.
-- package: the short physical package a buyer would recognise: "0805", "SOT-23-5", "SOD-128", "Keystone 5015", "Push CK KMR2", "JST PH 4-pin", "XT30", "USB-C". Drop library prefixes, pad geometry, pitch, mounting and orientation words (HandSolder, SMD, THT, Vertical, P2.00mm, Pad1.2x1.4mm, 2012Metric). When the footprint is just the part's own name (a module or bespoke footprint, e.g. ESP32-S3-WROOM-1 for an ESP32-S3-WROOM-1U-N16R8), package is "": repeating the part number says nothing.
+const assistSystem = `You fill in the naming fields of parts in a parts library (electronic, mechanical, anything). A part's name is rendered from its kind's template; you only fill the template's fields, never the name.
+You get the kind's name template, a hint per field, and the parts as JSON.
 Rules:
-- Board values like GND, +5V, 3V3, Boot, RST, UART, I2C, SDA are net or function labels on the PCB. They say nothing about the part: never put them in any field.
-- Holders and sockets (fuse holder, battery holder, IC socket) hold another part. The board value ("Fuse 5A") describes what goes in them, not the holder: value and rating are "". The footprint is what identifies a holder, so keep its type and model words in package: "Fuseholder Blade Mini Keystone 3568", never just "Keystone 3568".
-- Never put the same text in two fields. A part number belongs in mpn only.
-- Footprint variants of one physical part (HandSolder vs plain, Vertical pads) must produce identical fields.
-- Prefer the rule fields; change a field only when it is wrong or unreadable. Use only facts present in the input; when unsure, leave the field as the rules had it.
-- note: one short sentence on what you changed and why, or "" when the rule fields were already right.
+- Use only facts present in the input (current name, description, mpn, manufacturer, notes, board data). When a field's fact is not there, leave it "". Never guess a number.
+- Follow each field's hint for what goes in it and how it is written.
+- Reuse the spelling of a value already in use for that field when it means the same thing ("PanHead", not "pan head").
+- Match the style of the names the user already accepted.
+- Never put the same text in two fields.
+- Footprint or packaging variants of one physical part must produce identical fields.
+- When rule fields are given, prefer them; change a field only when it is wrong or unreadable.
+- note: one short sentence on what you changed or could not find, or "" when there is nothing to say.
 
 Answer with JSON only: no code fence, no text before or after. Exactly this shape, one entry per part you were given, every field present (use "" when empty):
-{"parts":[{"id":35,"fields":{"prefix":"R","value":"2.7kΩ","rating":"","mpn":"","package":"0805"},"note":""}]}`
+{"parts":[{"id":35,"fields":{"<field>":"<value>"},"note":""}]}`
 
-var assistSchema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"parts": map[string]any{
-			"type": "array",
-			"items": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"id": map[string]any{"type": "integer"},
-					"fields": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"prefix": map[string]any{"type": "string"}, "value": map[string]any{"type": "string"},
-							"rating": map[string]any{"type": "string"}, "mpn": map[string]any{"type": "string"},
-							"package": map[string]any{"type": "string"},
+// electronicRules is added for parts imported from a board.
+const electronicRules = `
+For parts imported from a board (they have refs, board_value, footprint):
+- prefix: keep the rules' prefix unless it is clearly wrong. LEDs (including smart LEDs like WS2812) are always "LED", even though the schematic numbers them D1, D2: that is deliberate, do not change it to D.
+- Board values like GND, +5V, 3V3, Boot, RST, UART, I2C, SDA are net or function labels on the PCB. They say nothing about the part: never put them in any field.
+- Holders and sockets (fuse holder, battery holder, IC socket) hold another part. The board value ("Fuse 5A") describes what goes in them, not the holder: value and rating are "". The footprint is what identifies a holder, so keep its type and model words in package: "Fuseholder Blade Mini Keystone 3568", never just "Keystone 3568".
+- When the record's mpn is a more specific version of the board value (board "ESP32-S3-WROOM-1", record "ESP32-S3-WROOM-1U-N16R8"), use the record's: the suffix is the exact variant.
+- When the footprint is just the part's own name (a module or bespoke footprint), package is "": repeating the part number says nothing.`
+
+// schemaFor is the answer schema for a template's fields.
+func schemaFor(fields []string) map[string]any {
+	props := map[string]any{}
+	for _, f := range fields {
+		props[f] = map[string]any{"type": "string"}
+	}
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"parts": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"id": map[string]any{"type": "integer"},
+						"fields": map[string]any{
+							"type": "object", "properties": props,
+							"required": fields, "additionalProperties": false,
 						},
-						"required":             []string{"prefix", "value", "rating", "mpn", "package"},
-						"additionalProperties": false,
+						"note": map[string]any{"type": "string"},
 					},
-					"note": map[string]any{"type": "string"},
+					"required":             []string{"id", "fields", "note"},
+					"additionalProperties": false,
 				},
-				"required":             []string{"id", "fields", "note"},
-				"additionalProperties": false,
 			},
 		},
-	},
-	"required":             []string{"parts"},
-	"additionalProperties": false,
+		"required":             []string{"parts"},
+		"additionalProperties": false,
+	}
 }
 
 // Ask sends parts to the assistant in batches, several at once, and hands each
 // batch's suggestions to save as it arrives, so a slow or failing batch does
 // not hold back the others. Answers for ids that were not asked are dropped.
 // It returns how many parts got an answer and the first error, if any.
-func Ask(ctx context.Context, a Asker, tmpl string, examples []string, parts []AskInput, save func(map[int64]Suggestion) error) (int, error) {
+func Ask(ctx context.Context, a Asker, k AskKind, parts []AskInput, save func(map[int64]Suggestion) error) (int, error) {
 	const (
 		batch   = 5 // short answers: each one comes back in seconds
 		workers = 4
@@ -125,7 +149,7 @@ func Ask(ctx context.Context, a Asker, tmpl string, examples []string, parts []A
 		go func() {
 			defer wg.Done()
 			for chunk := range jobs {
-				got, err := askBatch(ctx, a, tmpl, examples, chunk, asked)
+				got, err := askBatch(ctx, a, k, chunk, asked)
 				if err != nil {
 					fail(err)
 					continue
@@ -148,22 +172,37 @@ func Ask(ctx context.Context, a Asker, tmpl string, examples []string, parts []A
 	return answered, firstErr
 }
 
-func askBatch(ctx context.Context, a Asker, tmpl string, examples []string, chunk []AskInput, asked map[int64]bool) (map[int64]Suggestion, error) {
+func askBatch(ctx context.Context, a Asker, k AskKind, chunk []AskInput, asked map[int64]bool) (map[int64]Suggestion, error) {
 	in, err := json.Marshal(chunk)
 	if err != nil {
 		return nil, err
 	}
+	fields := k.Template.Fields()
+	system := assistSystem
+	for _, p := range chunk {
+		if p.Footprint != "" {
+			system += electronicRules
+			break
+		}
+	}
 	var user strings.Builder
-	fmt.Fprintf(&user, "Name template: %s\n", tmpl)
-	if len(examples) > 0 {
-		fmt.Fprintf(&user, "Names the user already accepted (match their style):\n- %s\n", strings.Join(examples, "\n- "))
+	fmt.Fprintf(&user, "Name template: %s\nFields:\n", k.Template.Format)
+	for _, f := range fields {
+		fmt.Fprintf(&user, "- %s: %s", f, orNone(k.Template.Hint(f)))
+		if vs := k.InUse[f]; len(vs) > 0 {
+			fmt.Fprintf(&user, " (in use: %s)", strings.Join(vs, ", "))
+		}
+		user.WriteString("\n")
+	}
+	if len(k.Examples) > 0 {
+		fmt.Fprintf(&user, "Names the user already accepted (match their style):\n- %s\n", strings.Join(k.Examples, "\n- "))
 	}
 	fmt.Fprintf(&user, "Parts:\n%s\n", in)
-	raw, err := a.JSON(ctx, assistSystem, user.String(), "part_fields", assistSchema)
+	raw, err := a.JSON(ctx, system, user.String(), "part_fields", schemaFor(fields))
 	if err != nil {
 		return nil, err
 	}
-	got, err := decodeSuggestions(raw)
+	got, err := decodeSuggestions(raw, fields)
 	if err != nil {
 		return nil, fmt.Errorf("assistant answer is not the expected JSON (%v): %.120q", err, raw)
 	}
@@ -178,22 +217,24 @@ func askBatch(ctx context.Context, a Asker, tmpl string, examples []string, chun
 	return out, nil
 }
 
+func orNone(s string) string {
+	if s == "" {
+		return "(no hint; go by the field name)"
+	}
+	return s
+}
+
 // decodeSuggestions reads the answer in the shape asked for, {"parts":[{id,
 // fields:{...}, note}]}, and in the shapes models fall back to when an
 // endpoint ignores the schema: a bare array, and fields written flat on the
-// item ({id, prefix, value, ..., note}). Chatter around the JSON is dropped.
-func decodeSuggestions(raw string) ([]Suggestion, error) {
-	type item struct {
-		ID     int64   `json:"id"`
-		Fields *Fields `json:"fields"`
-		Note   string  `json:"note"`
-		flatFields
-	}
+// item ({id, <field>: ..., note}). Chatter around the JSON is dropped. Only
+// the template's fields are kept.
+func decodeSuggestions(raw string, fields []string) ([]Suggestion, error) {
 	start := strings.IndexAny(raw, "[{")
 	if start < 0 {
 		return nil, fmt.Errorf("no JSON in the reply")
 	}
-	var items []item
+	var items []map[string]json.RawMessage
 	if raw[start] == '[' {
 		end := strings.LastIndex(raw, "]")
 		if end < start {
@@ -208,29 +249,57 @@ func decodeSuggestions(raw string) ([]Suggestion, error) {
 			return nil, fmt.Errorf("unterminated object")
 		}
 		var resp struct {
-			Parts []item `json:"parts"`
+			Parts []map[string]json.RawMessage `json:"parts"`
 		}
 		if err := json.Unmarshal([]byte(raw[start:end+1]), &resp); err != nil {
 			return nil, err
 		}
 		items = resp.Parts
 	}
+	str := func(m json.RawMessage) string {
+		var s string
+		if json.Unmarshal(m, &s) == nil {
+			return s
+		}
+		var n json.Number
+		if json.Unmarshal(m, &n) == nil {
+			return n.String()
+		}
+		return ""
+	}
 	out := make([]Suggestion, 0, len(items))
 	for _, it := range items {
-		f := Fields(it.flatFields)
-		if it.Fields != nil {
-			f = *it.Fields
+		var s Suggestion
+		if json.Unmarshal(it["id"], &s.ID) != nil {
+			continue
 		}
-		out = append(out, Suggestion{ID: it.ID, Fields: f, Note: it.Note})
+		s.Note = str(it["note"])
+		src := it
+		if nested, ok := it["fields"]; ok {
+			var m map[string]json.RawMessage
+			if json.Unmarshal(nested, &m) == nil {
+				src = m
+			}
+		}
+		s.Fields = Values{}
+		for _, f := range fields {
+			if v, ok := src[f]; ok {
+				s.Fields[f] = str(v)
+			}
+		}
+		out = append(out, s)
 	}
 	return out, nil
 }
 
-// flatFields is Fields embedded flat in an answer item; a distinct type so its
-// json tags do not clash with the item's own "fields" key.
-type flatFields Fields
-
-func tidy(f Fields) Fields {
-	t := func(s string) string { return strings.Join(strings.Fields(s), " ") }
-	return Fields{Prefix: strings.ToUpper(t(f.Prefix)), Value: t(f.Value), Rating: t(f.Rating), MPN: t(f.MPN), Package: t(f.Package)}
+func tidy(v Values) Values {
+	out := Values{}
+	for k, x := range v {
+		x = strings.Join(strings.Fields(x), " ")
+		if k == "prefix" {
+			x = strings.ToUpper(x)
+		}
+		out[k] = x
+	}
+	return out
 }

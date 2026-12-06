@@ -16,6 +16,7 @@ import (
 // it was asked.
 type fakeAssistant struct {
 	byValue map[string]string // board_value → fields JSON
+	byName  map[string]string // current_name → fields JSON
 	mu      sync.Mutex
 	asked   string
 }
@@ -25,16 +26,24 @@ func (f *fakeAssistant) JSON(_ context.Context, _, user, _ string, _ any) (strin
 	f.asked += user
 	f.mu.Unlock()
 	i := strings.Index(user, "Parts:\n")
+	if i < 0 {
+		return "", nil
+	}
 	var in []struct {
 		ID    int64  `json:"id"`
 		Value string `json:"board_value"`
+		Name  string `json:"current_name"`
 	}
 	if err := json.Unmarshal([]byte(user[i+len("Parts:\n"):]), &in); err != nil {
 		return "", err
 	}
 	var out []string
 	for _, p := range in {
-		if fj, ok := f.byValue[p.Value]; ok {
+		fj, ok := f.byValue[p.Value]
+		if n, ok2 := f.byName[p.Name]; ok2 {
+			fj, ok = n, true
+		}
+		if ok {
 			out = append(out, `{"id":`+itoa(p.ID)+`,"fields":`+fj+`,"note":"shortened the package"}`)
 		}
 	}
