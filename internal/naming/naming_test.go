@@ -70,4 +70,20 @@ func TestRenderTemplate(t *testing.T) {
 			t.Errorf("Render(%+v) = %q, want %q", c.f, got, c.want)
 		}
 	}
+	// the board says the family, the record the exact variant
+	esp := Extract([]string{"U1"}, "ESP32-S3-WROOM-1", "ESP32-S3-WROOM-1")
+	for rec, want := range map[string]string{
+		"ESP32-S3-WROOM-1U-N16R8": "U ESP32-S3-WROOM-1U-N16R8",
+		"":                        "U ESP32-S3-WROOM-1",
+		"SOMETHING-ELSE-123":      "U ESP32-S3-WROOM-1", // unrelated: rules win
+	} {
+		if got := Render(DefaultTemplate, WithRecordMPN(esp, rec)); got != want {
+			t.Errorf("record mpn %q: %q, want %q", rec, got, want)
+		}
+	}
+	// no MPN from the rules (a resistor): the record's is not pulled in
+	r := Extract([]string{"R1"}, "10k", "R_0805_2012Metric")
+	if got := Render(DefaultTemplate, WithRecordMPN(r, "RC0805FR-0710KL")); got != "R 10kΩ 0805" {
+		t.Errorf("resistor with record mpn: %q", got)
+	}
 }

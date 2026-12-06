@@ -181,6 +181,20 @@ func dedupe(f Fields) Fields {
 	return f
 }
 
+// WithRecordMPN prefers the part record's MPN when it is a more specific
+// version of the one read from the board: the schematic value says
+// "ESP32-S3-WROOM-1", the record (from the board's MPN field or Part-DB)
+// says "ESP32-S3-WROOM-1U-N16R8". An unrelated record MPN is left alone, so
+// names of parts whose rules found no MPN (resistors) do not change.
+func WithRecordMPN(f Fields, recordMPN string) Fields {
+	recordMPN = strings.TrimSpace(recordMPN)
+	if f.MPN != "" && recordMPN != "" && len(squash(recordMPN)) > len(squash(f.MPN)) &&
+		strings.Contains(squash(recordMPN), squash(f.MPN)) {
+		f.MPN = recordMPN
+	}
+	return f
+}
+
 // repeats reports whether one of a, b contains the other once case and
 // separators are ignored.
 func repeats(a, b string) bool {

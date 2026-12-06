@@ -362,7 +362,7 @@ func namingRows(parts []store.Part, tmpl string, assisted map[int64]store.PartFi
 			uncovered = append(uncovered, p)
 			continue
 		}
-		f := naming.Extract(a.Refs, a.Value, a.Footprint)
+		f := naming.WithRecordMPN(naming.Extract(a.Refs, a.Value, a.Footprint), p.MPN)
 		row := namingRow{Part: p}
 		if pf, ok := assisted[p.ID]; ok {
 			var af naming.Fields
@@ -408,7 +408,7 @@ func (s *Server) assistNaming(tmpl string, asmID int64, onlyStale bool) error {
 		in = append(in, naming.AskInput{
 			ID: row.Part.ID, Name: row.Part.Name, Refs: a.Refs, Value: a.Value, Footprint: a.Footprint,
 			MPN: row.Part.MPN, Manufacturer: row.Part.Manufacturer, Description: row.Part.Description,
-			Rules: naming.Extract(a.Refs, a.Value, a.Footprint),
+			Rules: naming.WithRecordMPN(naming.Extract(a.Refs, a.Value, a.Footprint), row.Part.MPN),
 		})
 	}
 	if len(in) == 0 || !s.job.start(len(in)) {
