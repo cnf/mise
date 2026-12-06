@@ -171,6 +171,24 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), 500)
 				return
 			}
+			s.suggested.drop(kind)
+			http.Redirect(w, r, back, http.StatusSeeOther)
+			return
+		}
+		switch r.FormValue("_action") {
+		case "suggest_template":
+			if s.assist == nil {
+				http.Error(w, "no assistant configured (start mise with -llm-url and -llm-model)", 400)
+				return
+			}
+			if err := s.suggestTemplate(r.Context(), kind); err != nil {
+				http.Error(w, err.Error(), 502)
+				return
+			}
+			http.Redirect(w, r, back, http.StatusSeeOther)
+			return
+		case "drop_suggestion":
+			s.suggested.drop(kind)
 			http.Redirect(w, r, back, http.StatusSeeOther)
 			return
 		}
@@ -258,7 +276,13 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := naming.ParseTemplate(tmpl)
+	sug, hasSug := s.suggested.get(kind)
+	var sugProblems []string
+	if hasSug {
+		sugProblems = naming.ParseTemplate(sug.Text).Problems(sug.Text)
+	}
 	data := map[string]any{
+		"Suggested": sug, "HasSuggested": hasSug, "SuggestedProblems": sugProblems,
 		"Kind": kind, "Kinds": kinds, "Template": tmpl, "Format": t.Format, "Fields": t.Fields(), "Problems": t.Problems(tmpl),
 		"Default": naming.DefaultTemplate, "Back": namingURL(kind, asmID),
 		"Pending": pending, "Clashing": clashGroups(clashing), "Settled": settled, "Waiting": waiting,
@@ -807,4 +831,66 @@ func (s *Server) saveOwnFields(id int64, r *http.Request) error {
 		return err
 	}
 	return store.SetOwnFields(s.db, id, string(raw))
+}
+
+// suggestedTemplates is the per-kind template proposal waiting for the user.
+type suggestedTemplates struct {
+	mu sync.Mutex
+	m  map[string]naming.TemplateSuggestion
+}
+
+func (st *suggestedTemplates) get(kind string) (naming.TemplateSuggestion, bool) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	s, ok := st.m[kind]
+	return s, ok
+}
+
+func (st *suggestedTemplates) set(kind string, s naming.TemplateSuggestion) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.m == nil {
+		st.m = map[string]naming.TemplateSuggestion{}
+	}
+	st.m[kind] = s
+}
+
+func (st *suggestedTemplates) drop(kind string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	delete(st.m, kind)
+}
+
+// suggestTemplate asks the assistant for a template for kind, from the
+// kind's parts and the user's other templates, and keeps it for the page to
+// show. One call, made while the request waits.
+func (s *Server) suggestTemplate(ctx context.Context, kind string) error {
+	parts, err := store.ListParts(s.db, "")
+	if err != nil {
+		return err
+	}
+	var in []naming.SuggestInput
+	for _, p := range parts {
+		if p.Kind == kind {
+			in = append(in, naming.SuggestInput{Name: p.Name, Description: p.Description, MPN: p.MPN, Manufacturer: p.Manufacturer, Notes: p.Notes})
+		}
+	}
+	others, err := store.NameTemplates(s.db)
+	if err != nil {
+		return err
+	}
+	delete(others, kind)
+	for k, v := range others {
+		if strings.TrimSpace(v) == "" {
+			delete(others, k)
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	sug, err := naming.SuggestTemplate(ctx, s.assist, kind, in, others)
+	if err != nil {
+		return err
+	}
+	s.suggested.set(kind, sug)
+	return nil
 }

@@ -30,6 +30,9 @@ type Server struct {
 	tmpl   *template.Template
 	assist naming.Asker // nil: no assistant configured
 	job    assistJob    // the background assistant run
+	// suggested holds the assistant's last template proposal per kind until
+	// the user saves a template for it; it is never saved by itself.
+	suggested suggestedTemplates
 }
 
 // SetAssistant enables the LLM assistant; nil disables it.
