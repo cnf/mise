@@ -113,7 +113,7 @@
       <textarea name="template" rows="5" style="width:34rem" placeholder="{thread}x{length} {head}&#10;thread: metric thread, e.g. M3&#10;length: shaft length in mm, number only&#10;head: head style, e.g. PanHead">{{.Template}}</textarea>
       {{if .Problems}}<ul class="warn small">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
       <div><button name="_action" value="template">Save template</button></div>
-      <div class="muted small">First line: the name, with a <code>{field}</code> for each fact. Every further line, <code>field: hint</code>, tells the assistant what goes in that field. The fields are whatever you write; empty ones drop out of the name.
+      <div class="muted small">First line: the name, with a <code>{field}</code> for each fact. Every further line, <code>field: hint</code>, tells the assistant what goes in that field. The fields are whatever you write; empty ones drop out of the name. Text in <code>&lt;…&gt;</code> shows only when a field inside it has a value: <code>&lt;[{comment}]&gt;</code>, <code>{thread}&lt;x{length}&gt;</code>.
       {{if .Fields}}Now: {{range $i, $f := .Fields}}{{if $i}} {{end}}<code>{{"{"}}{{$f}}{{"}"}}</code>{{end}}.{{end}}
       {{if eq .Kind "electronic"}}Blank restores the default, <code>{{.Default}}</code>. Board labels (GND, Boot, UART) name a net, not the part, so they are left out.{{else}}Blank removes the template.{{end}}</div>
     </form>

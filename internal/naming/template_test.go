@@ -84,3 +84,34 @@ func TestTemplateDashedField(t *testing.T) {
 		t.Errorf("want 3 problems, got %q", p)
 	}
 }
+
+// TestTemplateGroups: <...> shows only when a field inside it has a value.
+func TestTemplateGroups(t *testing.T) {
+	for _, c := range []struct {
+		format string
+		v      Values
+		want   string
+	}{
+		{"{size} <[{comment}]>", Values{"size": "2020"}, "2020"},
+		{"{size} <[{comment}]>", Values{"size": "2020", "comment": "black"}, "2020 [black]"},
+		{"{thread}<x{length}> {head}", Values{"thread": "M3", "head": "Torx"}, "M3 Torx"},
+		{"{thread}<x{length}> {head}", Values{"thread": "M3", "length": "12", "head": "Torx"}, "M3x12 Torx"},
+		{"{a} <({b}, {c})>", Values{"a": "A", "c": "C"}, "A (, C)"},
+		{"{a} <<{b}>>", Values{"a": "A", "b": "B"}, "A <B>"},
+		{"{a} <{b}", Values{"a": "A", "b": "B"}, "A <B"}, // unclosed: literal
+	} {
+		if got := ParseTemplate(c.format).Render(c.v); got != c.want {
+			t.Errorf("%q %v → %q, want %q", c.format, c.v, got, c.want)
+		}
+	}
+	for format, n := range map[string]int{
+		"{a} <[{b}]> <<x>>": 0,
+		"{a} <{b}":          1,
+		"{a} {b}>":          1,
+		"{a} <fixed>":       1,
+	} {
+		if p := ParseTemplate(format).Problems(format); len(p) != n {
+			t.Errorf("%q: %d problems %q, want %d", format, len(p), p, n)
+		}
+	}
+}
