@@ -360,3 +360,136 @@ func TestMCPWritesManual(t *testing.T) {
 		t.Fatalf("user step changed: %+v", st)
 	}
 }
+
+func TestMCPCloneAssembly(t *testing.T) {
+	srv, h, ids := newTestServer(t)
+	db := srv.db
+	src := ids["carrier"]
+
+	// give the source a manual: a slot step, a needs list and an image
+	srcLines, _ := store.Lines(db, src)
+	var partLine int64
+	for _, l := range srcLines {
+		if l.ItemType == "part" {
+			partLine = l.ID
+			break
+		}
+	}
+	if partLine == 0 {
+		p := ids["bolt"]
+		if partLine, _ = store.AddLine(db, &store.Line{AssemblyID: src, ItemType: "part", PartID: &p, Qty: 3}); partLine == 0 {
+			t.Fatal("no part line to need")
+		}
+	}
+	slotStep, _ := store.AddStep(db, &store.Step{AssemblyID: src, ItemType: "slot", SlotID: &[]int64{ids["slot"]}[0], Title: "Fit the board"})
+	noteStep, _ := store.AddStep(db, &store.Step{AssemblyID: src, ItemType: "note", Title: "Tighten", Body: "Hand tight."})
+	if err := store.AddStepNeed(db, noteStep, partLine, nil); err != nil {
+		t.Fatal(err)
+	}
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
+	if _, err := store.AddImage(db, noteStep, "a.png", "image/png", append(png, 1), "front"); err != nil {
+		t.Fatal(err)
+	}
+
+	r, isErr := tool(t, h, "clone_assembly", map[string]any{"source_assembly_id": src})
+	if isErr {
+		t.Fatalf("clone: %v", r)
+	}
+	dup := int64(r["id"].(float64))
+	a, _ := store.GetAssembly(db, dup)
+	if a == nil || !a.Draft || a.Name != "Carrier (draft)" {
+		t.Fatalf("clone = %+v", a)
+	}
+
+	// lines: same shape, but new ids, and the slot line points at a copied slot
+	gotLines, _ := store.Lines(db, dup)
+	wantLines, _ := store.Lines(db, src)
+	if len(gotLines) != len(wantLines) {
+		t.Fatalf("lines %d vs %d", len(gotLines), len(wantLines))
+	}
+	for i := range gotLines {
+		if gotLines[i].ID == wantLines[i].ID || gotLines[i].ItemType != wantLines[i].ItemType || gotLines[i].Qty != wantLines[i].Qty {
+			t.Fatalf("line %d: %+v vs %+v", i, gotLines[i], wantLines[i])
+		}
+	}
+	var newSlot int64
+	for _, l := range gotLines {
+		if l.ItemType == "slot" {
+			newSlot = *l.SlotID
+		}
+	}
+	if newSlot == 0 || newSlot == ids["slot"] {
+		t.Fatalf("slot not copied: %d", newSlot)
+	}
+	opts, _ := store.OptionsForSlot(db, newSlot)
+	if len(opts) != 2 || !opts[0].IsDefault {
+		t.Fatalf("options not copied: %+v", opts)
+	}
+
+	// manual: steps, the slot step re-pointed at the copy, needs mapped, image copied
+	steps, _ := store.Steps(db, dup)
+	if len(steps) != 2 {
+		t.Fatalf("steps = %d", len(steps))
+	}
+	var gotNote *store.Step
+	for i := range steps {
+		if steps[i].Title == "Tighten" {
+			gotNote = &steps[i]
+		}
+		if steps[i].Title == "Fit the board" && (steps[i].SlotID == nil || *steps[i].SlotID != newSlot) {
+			t.Fatalf("slot step not re-pointed: %+v", steps[i])
+		}
+	}
+	if gotNote == nil || len(gotNote.Needs) != 1 || gotNote.Needs[0].LineID == partLine || gotNote.Needs[0].Qty != 3 {
+		t.Fatalf("needs not mapped: %+v", gotNote)
+	}
+	if len(gotNote.Images) != 1 || gotNote.Images[0].Caption != "front" || gotNote.ID == slotStep || gotNote.ID == noteStep {
+		t.Fatalf("images: %+v", gotNote.Images)
+	}
+
+	// the source is untouched and still not a draft
+	srcAsm, _ := store.GetAssembly(db, src)
+	if srcAsm.Draft {
+		t.Fatal("clone un-drafted the source")
+	}
+	if steps, _ := store.Steps(db, src); len(steps) != 2 {
+		t.Fatalf("source steps changed: %d", len(steps))
+	}
+
+	// the agent may edit the copy (it is a draft)...
+	if r, isErr := tool(t, h, "update_step", map[string]any{"step_id": gotNote.ID, "body": "Tighten in a cross pattern."}); isErr {
+		t.Fatalf("edit copy: %v", r)
+	}
+	// ...and the copy's slot is its own: removing the copy's slot step and
+	// slot works, while the source slot and its step stay
+	steps, _ = store.Steps(db, dup)
+	for _, st := range steps {
+		if st.SlotID != nil {
+			if err := store.DeleteStep(db, st.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := store.DeleteSlot(db, newSlot); err != nil {
+		t.Fatalf("delete copied slot: %v", err)
+	}
+	if sl, _ := store.GetSlot(db, ids["slot"]); sl == nil {
+		t.Fatal("source slot gone")
+	}
+
+	// a clashing name is refused; an explicit name and description are kept
+	if r, isErr := tool(t, h, "clone_assembly", map[string]any{"source_assembly_id": src, "name": "Carrier (draft)"}); !isErr {
+		t.Fatalf("clash accepted: %v", r)
+	}
+	desc := "the 90% one"
+	r, isErr = tool(t, h, "clone_assembly", map[string]any{"source_assembly_id": src, "name": "Carrier v2", "description": desc})
+	if isErr {
+		t.Fatalf("named clone: %v", r)
+	}
+	if a, _ := store.GetAssembly(db, int64(r["id"].(float64))); a.Name != "Carrier v2" || a.Description != desc || !a.Draft {
+		t.Fatalf("named clone = %+v", a)
+	}
+	if r, isErr := tool(t, h, "clone_assembly", map[string]any{"source_assembly_id": 9999}); !isErr {
+		t.Fatalf("cloned a missing assembly: %v", r)
+	}
+}

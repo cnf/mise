@@ -228,6 +228,12 @@ var mcpTools = []toolDef{
 		obj(map[string]any{"step_id": tInt}, "step_id")},
 	{"move_step", "Move a step of one of your drafts one place up or down.",
 		obj(map[string]any{"step_id": tInt, "direction": map[string]any{"type": "string", "enum": []string{"up", "down"}}}, "step_id", "direction")},
+	{"clone_assembly", "Copy an existing assembly into a new draft and return the copy's id: same lines, variant slots and options, and the same manual (steps, needs, images, documents). Use this when the user's prototype already exists in mise: copy it and change only the difference, instead of rebuilding the BOM and duplicating parts.",
+		obj(map[string]any{
+			"source_assembly_id": tInt,
+			"name":               desc(tStr, "default \"<source> (draft)\""),
+			"description":        desc(tStr, "default: the source's"),
+		}, "source_assembly_id")},
 	{"attach_image", "Attach a small image (png, jpeg, gif, webp; base64) to a step of one of your drafts. For a photo or any file on disk, do not inline it: POST the raw bytes to /mcp/images?step_id=N&caption=... on this server instead (curl --data-binary @photo.jpg).",
 		obj(map[string]any{
 			"step_id":     tInt,
@@ -253,6 +259,7 @@ func (s *Server) mcpHandlers() map[string]toolFn {
 		"update_step":           s.toolUpdateStep,
 		"remove_step":           s.toolRemoveStep,
 		"move_step":             s.toolMoveStep,
+		"clone_assembly":        s.toolCloneAssembly,
 		"attach_image":          s.toolAttachImage,
 	}
 }
@@ -680,6 +687,48 @@ func (s *Server) toolRemoveLine(raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"removed": a.LineID}, nil
+}
+
+func (s *Server) toolCloneAssembly(raw json.RawMessage) (any, error) {
+	var a struct {
+		SourceID    int64   `json:"source_assembly_id"`
+		Name        string  `json:"name"`
+		Description *string `json:"description"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	src, err := store.GetAssembly(s.db, a.SourceID)
+	if err != nil {
+		return nil, err
+	}
+	if src == nil {
+		return nil, fmt.Errorf("no assembly %d", a.SourceID)
+	}
+	name := strings.TrimSpace(a.Name)
+	if name == "" {
+		name = src.Name + " (draft)"
+	}
+	// the copy is a draft the agent may edit; the user's original is untouched
+	if same, err := store.ListAssemblies(s.db); err == nil {
+		for _, o := range same {
+			if strings.EqualFold(o.Name, name) {
+				return nil, fmt.Errorf("an assembly is already called %q; pick another name", name)
+			}
+		}
+	} else {
+		return nil, err
+	}
+	id, err := store.CloneAssembly(s.db, a.SourceID, name)
+	if err != nil {
+		return nil, err
+	}
+	if a.Description != nil {
+		if _, err := s.db.Exec(`UPDATE assembly SET description=?,updated_at=datetime('now') WHERE id=?`, *a.Description, id); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{"id": id, "from": a.SourceID, "review": fmt.Sprintf("/assemblies/%d", id)}, nil
 }
 
 // ---------- manual (phase 2) ----------
