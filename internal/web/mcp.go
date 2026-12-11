@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -134,7 +135,9 @@ func toolResult(v any, isErr bool) map[string]any {
 
 const mcpInstructions = `mise holds the user's parts library and assemblies (bills of materials). You turn what the user shows you (photos, a CAD assembly, a parts list, a built prototype) into a DRAFT assembly the user then reviews and accepts in mise. You can only write to drafts you created.
 
-Work in this order: list_kinds once; search_parts for every item before creating anything (reuse a library part whenever it is the same thing; the search understands values, 100pF finds 0.1nF); create_draft_assembly; add_line per part; add_subassembly for a PCB or other existing assembly (boards come from the iBOM import, never retype their components). Create a new part only when no existing one fits: give its kind and fill that kind's template fields, which make its name. Say what you were unsure of in the line notes.`
+Work in this order: list_kinds once; search_parts for every item before creating anything (reuse a library part whenever it is the same thing; the search understands values, 100pF finds 0.1nF); create_draft_assembly; add_line per part; add_subassembly for a PCB or other existing assembly (boards come from the iBOM import, never retype their components). Create a new part only when no existing one fits: give its kind and fill that kind's template fields, which make its name. Say what you were unsure of in the line notes.
+
+Then write the manual, which is where you help most: add_step per action, in build order (sub-assemblies first, as their own step with subassembly_id), each listing the lines it uses with how many. Titles are short verbs ("Fit the end stop"); bodies say how, which way round, which hole, what torque, what to check. Attach the user's photos to the step they show; send files with POST /mcp/images instead of base64. When done, tell the user the review link.`
 
 type toolDef struct {
 	Name        string         `json:"name"`
@@ -200,6 +203,38 @@ var mcpTools = []toolDef{
 		obj(map[string]any{"assembly_id": tInt, "child_assembly_id": tInt, "qty": desc(tNum, "default 1"), "notes": tStr}, "assembly_id", "child_assembly_id")},
 	{"remove_line", "Remove a line from one of your draft assemblies.",
 		obj(map[string]any{"line_id": tInt}, "line_id")},
+	{"add_step", "Append a step to the manual of one of your draft assemblies. One action per step; the body says how, in plain imperative sentences. needs lists the lines (line_id from get_assembly) the step uses, shown as \"you will need\". Give subassembly_id instead to make the step \"build this sub-assembly first\" (it must be a line of the draft).",
+		obj(map[string]any{
+			"assembly_id": tInt,
+			"title":       tStr,
+			"body":        desc(tStr, "the instruction text; may be several lines"),
+			"needs": desc(map[string]any{"type": "array", "items": obj(map[string]any{
+				"line_id": tInt,
+				"qty":     desc(tNum, "how many this step uses; omit for all of the line"),
+			}, "line_id")}, "the lines this step uses"),
+			"subassembly_id": desc(tInt, "a step that builds this child assembly"),
+		}, "assembly_id", "title")},
+	{"update_step", "Change a step of one of your drafts. Only the fields you give change; needs, when given, replaces the step's list.",
+		obj(map[string]any{
+			"step_id": tInt,
+			"title":   tStr,
+			"body":    tStr,
+			"needs": map[string]any{"type": "array", "items": obj(map[string]any{
+				"line_id": tInt,
+				"qty":     tNum,
+			}, "line_id")},
+		}, "step_id")},
+	{"remove_step", "Delete a step (and its images) from one of your drafts.",
+		obj(map[string]any{"step_id": tInt}, "step_id")},
+	{"move_step", "Move a step of one of your drafts one place up or down.",
+		obj(map[string]any{"step_id": tInt, "direction": map[string]any{"type": "string", "enum": []string{"up", "down"}}}, "step_id", "direction")},
+	{"attach_image", "Attach a small image (png, jpeg, gif, webp; base64) to a step of one of your drafts. For a photo or any file on disk, do not inline it: POST the raw bytes to /mcp/images?step_id=N&caption=... on this server instead (curl --data-binary @photo.jpg).",
+		obj(map[string]any{
+			"step_id":     tInt,
+			"data_base64": tStr,
+			"filename":    tStr,
+			"caption":     desc(tStr, "what the image shows, or what to look at"),
+		}, "step_id", "data_base64")},
 }
 
 type toolFn func(json.RawMessage) (any, error)
@@ -214,6 +249,11 @@ func (s *Server) mcpHandlers() map[string]toolFn {
 		"add_line":              s.toolAddLine,
 		"add_subassembly":       s.toolAddSub,
 		"remove_line":           s.toolRemoveLine,
+		"add_step":              s.toolAddStep,
+		"update_step":           s.toolUpdateStep,
+		"remove_step":           s.toolRemoveStep,
+		"move_step":             s.toolMoveStep,
+		"attach_image":          s.toolAttachImage,
 	}
 }
 
@@ -379,13 +419,33 @@ func (s *Server) toolGetAssembly(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	titles := []string{}
+	type need struct {
+		LineID int64   `json:"line_id"`
+		Name   string  `json:"name"`
+		Qty    float64 `json:"qty"`
+	}
+	type step struct {
+		ID            int64  `json:"id"`
+		Title         string `json:"title"`
+		Body          string `json:"body,omitempty"`
+		Type          string `json:"type"`
+		Subassembly   string `json:"subassembly,omitempty"`
+		Needs         []need `json:"needs,omitempty"`
+		Images        int    `json:"images,omitempty"`
+		HasAttachment bool   `json:"has_attachment,omitempty"`
+	}
+	out := []step{}
 	for _, st := range steps {
-		titles = append(titles, st.Title)
+		sp := step{ID: st.ID, Title: st.Title, Body: st.Body, Type: st.ItemType, Subassembly: st.ChildName,
+			Images: len(st.Images), HasAttachment: st.Document != nil}
+		for _, n := range st.Needs {
+			sp.Needs = append(sp.Needs, need{n.LineID, n.Name, n.Qty})
+		}
+		out = append(out, sp)
 	}
 	return map[string]any{
 		"id": asm.ID, "name": asm.Name, "description": asm.Description, "draft": asm.Draft,
-		"lines": lines, "steps": titles,
+		"lines": lines, "steps": out,
 	}, nil
 }
 
@@ -620,4 +680,237 @@ func (s *Server) toolRemoveLine(raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"removed": a.LineID}, nil
+}
+
+// ---------- manual (phase 2) ----------
+
+type stepNeedArg struct {
+	LineID int64    `json:"line_id"`
+	Qty    *float64 `json:"qty"`
+}
+
+// draftStep loads a step and refuses it unless its assembly is a draft.
+func (s *Server) draftStep(id int64) (*store.Step, error) {
+	st, err := store.GetStep(s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	if st == nil {
+		return nil, fmt.Errorf("no step %d", id)
+	}
+	if _, err := s.draftAssembly(st.AssemblyID); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+// setNeeds replaces a step's "you will need" list. Each line must belong to
+// the step's assembly (store.AddStepNeed refuses the rest).
+func (s *Server) setNeeds(st *store.Step, needs []stepNeedArg) error {
+	for _, n := range st.Needs {
+		if err := store.RemoveStepNeed(s.db, st.ID, n.LineID); err != nil {
+			return err
+		}
+	}
+	for _, n := range needs {
+		if err := store.AddStepNeed(s.db, st.ID, n.LineID, n.Qty); err != nil {
+			return fmt.Errorf("line %d: %w", n.LineID, err)
+		}
+	}
+	return nil
+}
+
+func (s *Server) toolAddStep(raw json.RawMessage) (any, error) {
+	var a struct {
+		AssemblyID    int64         `json:"assembly_id"`
+		Title         string        `json:"title"`
+		Body          string        `json:"body"`
+		Needs         []stepNeedArg `json:"needs"`
+		SubassemblyID *int64        `json:"subassembly_id"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if _, err := s.draftAssembly(a.AssemblyID); err != nil {
+		return nil, err
+	}
+	a.Title = strings.TrimSpace(a.Title)
+	if a.Title == "" {
+		return nil, errors.New("title required")
+	}
+	st := &store.Step{AssemblyID: a.AssemblyID, ItemType: "note", Title: a.Title, Body: a.Body}
+	if a.SubassemblyID != nil {
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM assembly_line WHERE assembly_id=? AND item_type='assembly' AND child_assembly_id=?`,
+			a.AssemblyID, *a.SubassemblyID).Scan(&n); err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			return nil, fmt.Errorf("assembly %d is not a line of this draft; add_subassembly first", *a.SubassemblyID)
+		}
+		if err := wouldCycleManual(s.db, a.AssemblyID, *a.SubassemblyID); err != nil {
+			return nil, err
+		}
+		st.ItemType = "assembly"
+		st.ChildAssemblyID = a.SubassemblyID
+	}
+	id, err := store.AddStep(s.db, st)
+	if err != nil {
+		return nil, err
+	}
+	st.ID = id
+	if err := s.setNeeds(st, a.Needs); err != nil {
+		// a step with a wrong list is worse than none: the agent retries whole
+		_ = store.DeleteStep(s.db, id)
+		return nil, err
+	}
+	return map[string]any{"step_id": id, "manual": fmt.Sprintf("/manuals/%d", a.AssemblyID)}, nil
+}
+
+func (s *Server) toolUpdateStep(raw json.RawMessage) (any, error) {
+	var a struct {
+		StepID int64          `json:"step_id"`
+		Title  *string        `json:"title"`
+		Body   *string        `json:"body"`
+		Needs  *[]stepNeedArg `json:"needs"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	st, err := s.draftStep(a.StepID)
+	if err != nil {
+		return nil, err
+	}
+	if a.Title != nil {
+		if strings.TrimSpace(*a.Title) == "" {
+			return nil, errors.New("title cannot be empty")
+		}
+		st.Title = strings.TrimSpace(*a.Title)
+	}
+	if a.Body != nil {
+		st.Body = *a.Body
+	}
+	if a.Needs != nil {
+		// check every line before touching the list, so a bad id leaves it intact
+		for _, n := range *a.Needs {
+			var asm int64
+			var have float64
+			var kind string
+			if err := s.db.QueryRow(`SELECT assembly_id,qty,item_type FROM assembly_line WHERE id=?`, n.LineID).Scan(&asm, &have, &kind); err != nil || asm != st.AssemblyID {
+				return nil, fmt.Errorf("line %d is not part of this step's assembly", n.LineID)
+			}
+			if n.Qty != nil && (*n.Qty <= 0 || (kind != "slot" && *n.Qty > have)) {
+				return nil, fmt.Errorf("line %d: quantity must be above zero and at most %g", n.LineID, have)
+			}
+		}
+		if err := s.setNeeds(st, *a.Needs); err != nil {
+			return nil, err
+		}
+	}
+	if err := store.UpdateStep(s.db, st); err != nil {
+		return nil, err
+	}
+	return map[string]any{"step_id": st.ID}, nil
+}
+
+func (s *Server) toolRemoveStep(raw json.RawMessage) (any, error) {
+	var a struct {
+		StepID int64 `json:"step_id"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if _, err := s.draftStep(a.StepID); err != nil {
+		return nil, err
+	}
+	if err := store.DeleteStep(s.db, a.StepID); err != nil {
+		return nil, err
+	}
+	return map[string]any{"removed": a.StepID}, nil
+}
+
+func (s *Server) toolMoveStep(raw json.RawMessage) (any, error) {
+	var a struct {
+		StepID    int64  `json:"step_id"`
+		Direction string `json:"direction"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if _, err := s.draftStep(a.StepID); err != nil {
+		return nil, err
+	}
+	dir := 0
+	switch a.Direction {
+	case "up":
+		dir = -1
+	case "down":
+		dir = 1
+	default:
+		return nil, errors.New(`direction is "up" or "down"`)
+	}
+	if err := store.MoveStep(s.db, a.StepID, dir); err != nil {
+		return nil, err
+	}
+	return map[string]any{"step_id": a.StepID}, nil
+}
+
+func (s *Server) toolAttachImage(raw json.RawMessage) (any, error) {
+	var a struct {
+		StepID   int64  `json:"step_id"`
+		Data     string `json:"data_base64"`
+		Filename string `json:"filename"`
+		Caption  string `json:"caption"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(a.Data))
+	if err != nil {
+		return nil, fmt.Errorf("data_base64: %w", err)
+	}
+	return s.attachImage(a.StepID, a.Filename, a.Caption, data)
+}
+
+// attachImage stores an image on a draft's step. The type comes from the
+// bytes, not from what the agent claims.
+func (s *Server) attachImage(stepID int64, filename, caption string, data []byte) (map[string]any, error) {
+	if _, err := s.draftStep(stepID); err != nil {
+		return nil, err
+	}
+	if filename == "" {
+		filename = "image"
+	}
+	id, err := store.AddImage(s.db, stepID, filename, http.DetectContentType(data), data, caption)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"image_id": id, "step_id": stepID}, nil
+}
+
+// mcpImage takes a raw image body (POST /mcp/images?step_id=N&caption=...),
+// so an agent can send a photo from disk without base64 in its context.
+func (s *Server) mcpImage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "POST the image bytes", http.StatusMethodNotAllowed)
+		return
+	}
+	stepID := parseOptInt(r.URL.Query().Get("step_id"))
+	if stepID == nil {
+		http.Error(w, "step_id required", 400)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, store.MaxImageBytes+1))
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	out, err := s.attachImage(*stepID, r.URL.Query().Get("filename"), r.URL.Query().Get("caption"), data)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
 }
