@@ -493,3 +493,79 @@ func TestMCPCloneAssembly(t *testing.T) {
 		t.Fatalf("cloned a missing assembly: %v", r)
 	}
 }
+
+func TestMCPAttachDocument(t *testing.T) {
+	srv, h, ids := newTestServer(t)
+	db := srv.db
+	d, _ := tool(t, h, "create_draft_assembly", map[string]any{"name": "Bracket"})
+	asm := int64(d["id"].(float64))
+	r, _ := tool(t, h, "add_step", map[string]any{"assembly_id": asm, "title": "Print the bracket", "body": "0.2 mm layers."})
+	step := int64(r["step_id"].(float64))
+
+	stl := []byte("solid x\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid")
+	r, isErr := tool(t, h, "attach_document", map[string]any{"step_id": step, "data_base64": base64.StdEncoding.EncodeToString(stl), "filename": "bracket.stl", "title": "Bracket model"})
+	if isErr {
+		t.Fatalf("attach: %v", r)
+	}
+	st, _ := store.GetStep(db, step)
+	if st.ItemType != "document" || st.Title != "Bracket model" || st.Document == nil || st.Document.Mime != store.MimeSTL {
+		t.Fatalf("step = %+v doc=%+v", st, st.Document)
+	}
+	// and the manual page renders it as a model, not as markup
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/manuals/"+strconv.FormatInt(asm, 10), nil))
+	if !strings.Contains(rec.Body.String(), "model-viewer") {
+		t.Errorf("manual does not show the model")
+	}
+
+	// a second file replaces the first
+	if r, isErr = tool(t, h, "attach_document", map[string]any{"step_id": step, "data_base64": base64.StdEncoding.EncodeToString(stl), "filename": "v2.stl"}); isErr {
+		t.Fatalf("replace: %v", r)
+	}
+	if st, _ = store.GetStep(db, step); st.Document.Filename != "v2.stl" || st.Title != "Bracket model" {
+		t.Fatalf("replace: %+v", st.Document)
+	}
+
+	// HTML that is not an iBOM, and garbage, are refused; the old file stays
+	for _, bad := range []string{"<html><script>alert(1)</script></html>", "not a model"} {
+		if r, isErr = tool(t, h, "attach_document", map[string]any{"step_id": step, "data_base64": base64.StdEncoding.EncodeToString([]byte(bad))}); !isErr {
+			t.Fatalf("accepted %q: %v", bad, r)
+		}
+	}
+	if st, _ = store.GetStep(db, step); st.Document == nil || st.Document.Filename != "v2.stl" {
+		t.Fatalf("refused attach dropped the file: %+v", st.Document)
+	}
+
+	// raw bytes: a missing step and a file that is not a document are both 400
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp/documents?step_id="+strconv.FormatInt(step, 10)+"&filename=r.stl", bytes.NewReader(stl)))
+	if rec.Code != 200 {
+		t.Fatalf("raw upload: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp/documents?step_id="+strconv.FormatInt(step, 10), strings.NewReader("nope")))
+	if rec.Code != 400 {
+		t.Fatalf("garbage upload: %d", rec.Code)
+	}
+
+	// a variant step cannot carry a document; the user's own step is refused
+	sl := ids["slot"]
+	vstep, _ := store.AddStep(db, &store.Step{AssemblyID: asm, ItemType: "slot", SlotID: &sl, Title: "Pick a board"})
+	if r, isErr = tool(t, h, "attach_document", map[string]any{"step_id": vstep, "data_base64": base64.StdEncoding.EncodeToString(stl)}); !isErr {
+		t.Fatalf("variant step accepted a document: %v", r)
+	}
+	own, _ := store.AddStep(db, &store.Step{AssemblyID: ids["frame"], ItemType: "document", Title: "Mine"})
+	for _, name := range []string{"attach_document"} {
+		if r, isErr := tool(t, h, name, map[string]any{"step_id": own, "data_base64": base64.StdEncoding.EncodeToString(stl)}); !isErr || !strings.Contains(r["error"].(string), "not a draft") {
+			t.Errorf("%s on a user step: %v", name, r)
+		}
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp/documents?step_id="+strconv.FormatInt(own, 10), bytes.NewReader(stl)))
+	if rec.Code != 400 {
+		t.Errorf("raw upload to a user step: %d", rec.Code)
+	}
+	if st, _ := store.GetStep(db, own); st.Document != nil || st.ItemType != "document" {
+		t.Fatalf("user step changed: %+v", st)
+	}
+}
