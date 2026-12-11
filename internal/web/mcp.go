@@ -137,7 +137,9 @@ const mcpInstructions = `mise holds the user's parts library and assemblies (bil
 
 Work in this order: list_kinds once; search_parts for every item before creating anything (reuse a library part whenever it is the same thing; the search understands values, 100pF finds 0.1nF); create_draft_assembly; add_line per part; add_subassembly for a PCB or other existing assembly (boards come from the iBOM import, never retype their components). Create a new part only when no existing one fits: give its kind and fill that kind's template fields, which make its name. Say what you were unsure of in the line notes.
 
-Then write the manual, which is where you help most: add_step per action, in build order (sub-assemblies first, as their own step with subassembly_id), each listing the lines it uses with how many. Titles are short verbs ("Fit the end stop"); bodies say how, which way round, which hole, what torque, what to check. Attach the user's photos to the step they show; send files with POST /mcp/images instead of base64. When done, tell the user the review link.`
+Then write the manual, which is where you help most: add_step per action, in build order (sub-assemblies first, as their own step with subassembly_id), each listing the lines it uses with how many. Titles are short verbs ("Fit the end stop"); bodies say how, which way round, which hole, what torque, what to check. Attach the user's photos to the step they show (filename and caption); send files with POST /mcp/images instead of base64.
+
+Clean up after yourself before reporting back: if you replaced a part or a step, delete what you abandoned (remove_line, remove_step, delete_part). A part no line uses still becomes a library part when the user accepts, so leaving one behind is a mess the user has to sort out. When done, tell the user the review link.`
 
 type toolDef struct {
 	Name        string         `json:"name"`
@@ -234,6 +236,8 @@ var mcpTools = []toolDef{
 			"name":               desc(tStr, "default \"<source> (draft)\""),
 			"description":        desc(tStr, "default: the source's"),
 		}, "source_assembly_id")},
+	{"delete_part", "Delete a part you created for one of your drafts and then abandoned. Only a part still tied to a draft and used by no line and no option can be deleted, so this cannot remove a library part. Use it to clean up after a mistake (a part you replaced with a better one); remove_line first if a line still uses it.",
+		obj(map[string]any{"part_id": tInt}, "part_id")},
 	{"attach_document", "Attach a model or board layout to a step of one of your drafts, making it a document step shown in the manual: a glTF (.glb), STL or 3MF model, or an InteractiveHtmlBom export. For a file on disk do not inline it: POST the raw bytes to /mcp/documents?step_id=N on this server instead (curl --data-binary @part.stl). A step holds one; re-sending replaces it.",
 		obj(map[string]any{
 			"step_id":     tInt,
@@ -267,6 +271,7 @@ func (s *Server) mcpHandlers() map[string]toolFn {
 		"remove_step":           s.toolRemoveStep,
 		"move_step":             s.toolMoveStep,
 		"clone_assembly":        s.toolCloneAssembly,
+		"delete_part":           s.toolDeletePart,
 		"attach_document":       s.toolAttachDocument,
 		"attach_image":          s.toolAttachImage,
 	}
@@ -929,16 +934,30 @@ func (s *Server) toolAttachImage(raw json.RawMessage) (any, error) {
 	return s.attachImage(a.StepID, a.Filename, a.Caption, data)
 }
 
+func (s *Server) toolDeletePart(raw json.RawMessage) (any, error) {
+	var a struct {
+		PartID int64 `json:"part_id"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if err := store.DeleteDraftPart(s.db, a.PartID); err != nil {
+		return nil, err
+	}
+	return map[string]any{"deleted": a.PartID}, nil
+}
+
 // attachImage stores an image on a draft's step. The type comes from the
 // bytes, not from what the agent claims.
 func (s *Server) attachImage(stepID int64, filename, caption string, data []byte) (map[string]any, error) {
 	if _, err := s.draftStep(stepID); err != nil {
 		return nil, err
 	}
+	mime := http.DetectContentType(data)
 	if filename == "" {
-		filename = "image"
+		filename = "image" + imageExt(mime)
 	}
-	id, err := store.AddImage(s.db, stepID, filename, http.DetectContentType(data), data, caption)
+	id, err := store.AddImage(s.db, stepID, filename, mime, data, caption)
 	if err != nil {
 		return nil, err
 	}
@@ -1020,6 +1039,20 @@ func (s *Server) mcpDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// imageExt is the file extension for an image mime, so an upload that came
+// without a filename is still called something you can save.
+func imageExt(mime string) string {
+	switch mime {
+	case "image/png":
+		return ".png"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	}
+	return ".jpg"
 }
 
 // mcpImage takes a raw image body (POST /mcp/images?step_id=N&caption=...),

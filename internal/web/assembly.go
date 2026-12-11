@@ -1,7 +1,9 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -114,6 +116,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var opErr error
+		var msg string
 		switch r.FormValue("_action") {
 		case "add_part":
 			pid := parseOptInt(r.FormValue("part_id"))
@@ -177,14 +180,28 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/assemblies", http.StatusSeeOther)
 			return
 		case "accept_draft":
-			opErr = store.AcceptDraft(s.db, id)
+			var accepted []int64
+			accepted, opErr = store.AcceptDraft(s.db, id)
+			if opErr == nil && len(accepted) > 1 {
+				msg = fmt.Sprintf("accepted %d assemblies (this one and the drafts below it)", len(accepted))
+			}
 		case "discard_draft":
-			if opErr = store.DiscardDraft(s.db, id); opErr != nil {
+			if _, opErr = store.DiscardDraft(s.db, id); opErr != nil {
 				http.Error(w, opErr.Error(), 409)
 				return
 			}
 			http.Redirect(w, r, "/assemblies", http.StatusSeeOther)
 			return
+		case "delete_draft_part":
+			pid := parseOptInt(r.FormValue("part_id"))
+			if pid == nil {
+				http.Error(w, "part_id required", 400)
+				return
+			}
+			if opErr = store.DeleteDraftPart(s.db, *pid); opErr != nil {
+				http.Error(w, opErr.Error(), 409)
+				return
+			}
 		}
 		if opErr != nil {
 			http.Error(w, opErr.Error(), 500)
@@ -197,6 +214,9 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 		target := "/assemblies/" + strconv.FormatInt(id, 10)
 		if edit || strings.HasSuffix(r.FormValue("_back"), "?edit=1") {
 			target += "?edit=1"
+		}
+		if msg != "" {
+			target += "?msg=" + url.QueryEscape(msg)
 		}
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
@@ -249,9 +269,28 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 	// A draft lists the parts the agent created for it, so the user can see
 	// what is new to the library before accepting.
 	var newParts int
+	type draftRef struct {
+		ID   int64
+		Name string
+	}
+	var draftTree []draftRef
+	var unused []store.DraftPartLine
 	if a.Draft {
 		ids, _ := store.DraftPartIDs(s.db, id)
 		newParts = len(ids)
+		// accepting or discarding moves the whole draft tree, so say so
+		if t, err := store.DraftTree(s.db, id); err == nil && len(t) > 1 {
+			for _, cid := range t[1:] {
+				if ca, err := store.GetAssembly(s.db, cid); err == nil && ca != nil {
+					draftTree = append(draftTree, draftRef{cid, ca.Name})
+				}
+			}
+		}
+		// agent parts nothing uses: accepting would quietly make them library
+		// parts, so they are listed with a delete button
+		if t, err := store.DraftTree(s.db, id); err == nil {
+			unused, _ = store.OrphanDraftParts(s.db, t)
+		}
 	}
 	s.render(w, "assembly_view.html", map[string]any{
 		"Assembly": a, "Lines": ls, "Parts": parts, "All": all,
@@ -265,6 +304,8 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 		// summary strip
 		"LineCount": lineCount, "CompCount": compCount, "SlotCount": len(slots),
 		"Cost": cost, "StepCount": stepCount, "NewParts": newParts,
+		"DraftTree": draftTree, "Unused": unused,
+		"Msg": r.URL.Query().Get("msg"),
 	})
 }
 

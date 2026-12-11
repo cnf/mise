@@ -41,12 +41,31 @@
 {{if .Imported}}<p class="ok small">imported {{.Imported}} components from the board.</p>{{end}}
 {{if .ImportErr}}<p class="warn small">the board was imported, but its layout could not be attached to the manual: {{.ImportErr}}</p>{{end}}
 
+{{if .Msg}}<p class="ok small">{{.Msg}}</p>{{end}}
+
 {{if .Assembly.Draft}}<div class="modebar"><span class="tag mode-on">draft</span>
-  <span class="muted small">built by an agent, not accepted yet{{if .NewParts}} — {{.NewParts}} new part{{if ne .NewParts 1}}s{{end}} (<a href="/parts/naming?assembly={{.Assembly.ID}}">review names</a>){{end}}. Discard removes it and the parts made for it.</span>
+  <span class="muted small">built by an agent, not accepted yet{{if .NewParts}} — {{.NewParts}} new part{{if ne .NewParts 1}}s{{end}} (<a href="/parts/naming?assembly={{.Assembly.ID}}">review names</a>){{end}}.{{if .DraftTree}} Accept or Discard covers the {{len .DraftTree}} draft{{if ne (len .DraftTree) 1}}s{{end}} below it too:
+  {{range $i, $c := .DraftTree}}{{if $i}}, {{end}}<a href="/assemblies/{{$c.ID}}">{{$c.Name}}</a>{{end}}.{{else}} Discard removes it and the parts made for it.{{end}}</span>
   <span class="sp"></span>
-  <form method="post" action="/assemblies/{{.Assembly.ID}}" onsubmit="return confirm('Discard this draft and the parts made for it?')"><input type="hidden" name="_action" value="discard_draft"><button class="ghost">Discard</button></form>
+  <form method="post" action="/assemblies/{{.Assembly.ID}}" onsubmit="return confirm('Discard this draft{{if .DraftTree}} and the {{len .DraftTree}} below it{{end}} and the parts made for them?')"><input type="hidden" name="_action" value="discard_draft"><button class="ghost">Discard</button></form>
   <form method="post" action="/assemblies/{{.Assembly.ID}}"><input type="hidden" name="_action" value="accept_draft"><button>Accept</button></form>
 </div>{{end}}
+
+{{if .Unused}}<div class="card panel"><div class="hd2"><h2>Unused parts</h2>
+  <span class="n">{{len .Unused}} part{{if ne (len .Unused) 1}}s{{end}} the agent made for this draft and nothing uses</span></div>
+  <div class="pad">
+  <p class="muted small">Accepting keeps every part the agent made, so these would become library parts.
+    Delete the ones you do not want first.</p>
+  <table>
+  <tr><th>Part</th><th>Kind</th><th></th></tr>
+  {{range .Unused}}
+  <tr><td><a href="/parts/{{.ID}}">{{.Name}}</a></td><td class="muted small">{{.Kind}}</td>
+    <td class="num"><form method="post" action="/assemblies/{{$.Assembly.ID}}" class="inline">
+      <input type="hidden" name="_action" value="delete_draft_part">
+      <input type="hidden" name="part_id" value="{{.ID}}">
+      <button class="danger small" onclick="return confirm('Delete {{.Name}}?')">delete</button></form></td></tr>
+  {{end}}
+  </table></div></div>{{end}}
 
 {{if .Edit}}<div class="modebar"><span class="tag mode-on">editing</span>
   <span class="muted small">changes save as you go — the buttons below add, the × removes</span>
