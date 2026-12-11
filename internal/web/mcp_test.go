@@ -569,3 +569,124 @@ func TestMCPAttachDocument(t *testing.T) {
 		t.Fatalf("user step changed: %+v", st)
 	}
 }
+
+func TestMCPDraftTreeAndCleanup(t *testing.T) {
+	srv, h, ids := newTestServer(t)
+	db := srv.db
+	mk := func(name string) int64 {
+		d, isErr := tool(t, h, "create_draft_assembly", map[string]any{"name": name})
+		if isErr {
+			t.Fatal(d)
+		}
+		return int64(d["id"].(float64))
+	}
+	// a unit draft holding two sub-assembly drafts, as the flapper build did
+	unit := mk("Unit")
+	subA, subB := mk("Sub A"), mk("Sub B")
+	for _, c := range []int64{subA, subB} {
+		if r, isErr := tool(t, h, "add_subassembly", map[string]any{"assembly_id": unit, "child_assembly_id": c}); isErr {
+			t.Fatal(r)
+		}
+	}
+	// a child accepted on its own is not an error, and the unit still accepts
+	// cleanly afterwards without un-accepting the child
+	if rec := postAction(t, h, subB, "accept_draft"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("sub-draft accept: %d %s", rec.Code, rec.Body)
+	}
+	if rec := postAction(t, h, unit, "accept_draft"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("accept after a child was accepted: %d %s", rec.Code, rec.Body)
+	}
+	// nothing is left dangling: the unit's lines point at real assemblies
+	for _, id := range []int64{unit, subA, subB} {
+		if a, _ := store.GetAssembly(db, id); a == nil || a.Draft {
+			t.Fatalf("assembly %d still a draft", id)
+		}
+	}
+
+	// discard takes the tree too; parts made for the sub-drafts go with them
+	unit = mk("Unit 2")
+	sub := mk("Sub C")
+	tool(t, h, "add_subassembly", map[string]any{"assembly_id": unit, "child_assembly_id": sub})
+	r, _ := tool(t, h, "add_line", map[string]any{"assembly_id": sub,
+		"new_part": map[string]any{"kind": "other", "name": "Sub C bracket"}})
+	subPart := int64(r["part"].(map[string]any)["id"].(float64))
+	if rec := postAction(t, h, unit, "discard_draft"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("discard: %d %s", rec.Code, rec.Body)
+	}
+	for _, id := range []int64{unit, sub} {
+		if a, _ := store.GetAssembly(db, id); a != nil {
+			t.Fatalf("assembly %d survived discard", id)
+		}
+	}
+	if p, _ := store.GetPart(db, subPart); p != nil {
+		t.Fatal("sub-draft part survived discard")
+	}
+
+	// abandoned parts: listed as unused, and the agent can delete them itself
+	asm := mk("Messy")
+	r, _ = tool(t, h, "add_line", map[string]any{"assembly_id": asm,
+		"new_part": map[string]any{"kind": "other", "name": "Wrong bracket"}})
+	wrongPart := int64(r["part"].(map[string]any)["id"].(float64))
+	wrongLine := int64(r["line_id"].(float64))
+	r, _ = tool(t, h, "add_line", map[string]any{"assembly_id": asm,
+		"new_part": map[string]any{"kind": "other", "name": "Right bracket"}})
+	// a part still on a line cannot be deleted
+	if r, isErr := tool(t, h, "delete_part", map[string]any{"part_id": wrongPart}); !isErr ||
+		!strings.Contains(r["error"].(string), "used by") {
+		t.Fatalf("deleted a part still in use: %v", r)
+	}
+	// a library part cannot be deleted either
+	if r, isErr := tool(t, h, "delete_part", map[string]any{"part_id": ids["bolt"]}); !isErr ||
+		!strings.Contains(r["error"].(string), "library part") {
+		t.Fatalf("deleted a library part: %v", r)
+	}
+	tool(t, h, "remove_line", map[string]any{"line_id": wrongLine})
+	// the page lists the now-unused part with a delete button
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assemblies/"+strconv.FormatInt(asm, 10), nil))
+	for _, want := range []string{"Unused parts", "Wrong bracket", "delete_draft_part"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	// the page's own delete button works, and the count drops
+	form := url.Values{"_action": {"delete_draft_part"}, "part_id": {strconv.FormatInt(wrongPart, 10)}}
+	req := httptest.NewRequest(http.MethodPost, "/assemblies/"+strconv.FormatInt(asm, 10), strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("page delete: %d %s", rec.Code, rec.Body)
+	}
+	if p, _ := store.GetPart(db, wrongPart); p != nil {
+		t.Fatal("page delete left the part")
+	}
+	// ...and the agent's tool does the same for the rest
+	r, _ = tool(t, h, "add_line", map[string]any{"assembly_id": asm,
+		"new_part": map[string]any{"kind": "other", "name": "Also wrong"}})
+	alsoWrong := int64(r["part"].(map[string]any)["id"].(float64))
+	tool(t, h, "remove_line", map[string]any{"line_id": int64(r["line_id"].(float64))})
+	if r, isErr := tool(t, h, "delete_part", map[string]any{"part_id": alsoWrong}); isErr {
+		t.Fatalf("agent delete: %v", r)
+	}
+	if p, _ := store.GetPart(db, alsoWrong); p != nil {
+		t.Fatal("agent delete left the part")
+	}
+	if left, _ := store.OrphanDraftParts(db, []int64{asm}); len(left) != 0 {
+		t.Fatalf("unused parts left: %+v", left)
+	}
+
+	// an image uploaded without a filename gets one from its mime
+	step, _ := tool(t, h, "add_step", map[string]any{"assembly_id": asm, "title": "x"})
+	sid := int64(step["step_id"].(float64))
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp/images?step_id="+strconv.FormatInt(sid, 10), bytes.NewReader(png)))
+	if rec.Code != 200 {
+		t.Fatalf("upload: %d %s", rec.Code, rec.Body)
+	}
+	st, _ := store.GetStep(db, sid)
+	if len(st.Images) != 1 || st.Images[0].Filename != "image.png" {
+		t.Fatalf("filename = %+v", st.Images)
+	}
+}
