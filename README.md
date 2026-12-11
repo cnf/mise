@@ -95,7 +95,7 @@ The data directory is created on first run. Flags: `-addr` (default `:8080`), `-
 
 The flake's source is an allow-list (`go.mod`, `go.sum`, `cmd/`, `internal/`), so a
 stray database or the key can never be copied into the Nix store. After changing
-Go dependencies, update `vendorHash` in `flake.nix` (set it to `lib.fakeHash`, build,
+Go dependencies, update `vendorHash` in `nix/package.nix` (set it to `lib.fakeHash`, build,
 and paste the hash Nix reports).
 
 ## Part-DB

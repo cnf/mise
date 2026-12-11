@@ -1,7 +1,7 @@
 {
   description = "mise — BOM and assembly-manual tool";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
   outputs = { self, nixpkgs }:
     let
@@ -10,27 +10,16 @@
     in
     {
       packages = forAll (pkgs: rec {
-        mise = pkgs.buildGoModule {
-          pname = "mise";
-          version = "0.1.0";
-          # An allow-list, so a stray database or the Part-DB key in the working
-          # tree can never be copied into the (world-readable) Nix store.
-          src = pkgs.lib.fileset.toSource {
-            root = ./.;
-            fileset = pkgs.lib.fileset.unions [
-              ./go.mod
-              ./go.sum
-              ./cmd
-              ./internal
-            ];
-          };
-          subPackages = [ "cmd/mise" ];
-          vendorHash = "sha256-7IC/p5GlD2EZkDXQzkaZ7E19S/ABKEBsg68vt8pykis=";
-          env.CGO_ENABLED = "0"; # modernc.org/sqlite is pure Go
-          meta.mainProgram = "mise";
-        };
+        mise = pkgs.callPackage ./nix/package.nix { };
         default = mise;
       });
+
+      overlays.default = final: _prev: {
+        mise = final.callPackage ./nix/package.nix { };
+      };
+
+      homeManagerModules.default = import ./nix/hm-module.nix self;
+      homeModules.default = self.homeManagerModules.default;
 
       apps = forAll (pkgs: rec {
         mise = { type = "app"; program = "${self.packages.${pkgs.system}.mise}/bin/mise"; };
