@@ -234,6 +234,13 @@ var mcpTools = []toolDef{
 			"name":               desc(tStr, "default \"<source> (draft)\""),
 			"description":        desc(tStr, "default: the source's"),
 		}, "source_assembly_id")},
+	{"attach_document", "Attach a model or board layout to a step of one of your drafts, making it a document step shown in the manual: a glTF (.glb), STL or 3MF model, or an InteractiveHtmlBom export. For a file on disk do not inline it: POST the raw bytes to /mcp/documents?step_id=N on this server instead (curl --data-binary @part.stl). A step holds one; re-sending replaces it.",
+		obj(map[string]any{
+			"step_id":     tInt,
+			"data_base64": tStr,
+			"filename":    tStr,
+			"title":       desc(tStr, "defaults to the file name"),
+		}, "step_id", "data_base64")},
 	{"attach_image", "Attach a small image (png, jpeg, gif, webp; base64) to a step of one of your drafts. For a photo or any file on disk, do not inline it: POST the raw bytes to /mcp/images?step_id=N&caption=... on this server instead (curl --data-binary @photo.jpg).",
 		obj(map[string]any{
 			"step_id":     tInt,
@@ -260,6 +267,7 @@ func (s *Server) mcpHandlers() map[string]toolFn {
 		"remove_step":           s.toolRemoveStep,
 		"move_step":             s.toolMoveStep,
 		"clone_assembly":        s.toolCloneAssembly,
+		"attach_document":       s.toolAttachDocument,
 		"attach_image":          s.toolAttachImage,
 	}
 }
@@ -935,6 +943,83 @@ func (s *Server) attachImage(stepID int64, filename, caption string, data []byte
 		return nil, err
 	}
 	return map[string]any{"image_id": id, "step_id": stepID}, nil
+}
+
+func (s *Server) toolAttachDocument(raw json.RawMessage) (any, error) {
+	var a struct {
+		StepID   int64  `json:"step_id"`
+		Data     string `json:"data_base64"`
+		Filename string `json:"filename"`
+		Title    string `json:"title"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(a.Data))
+	if err != nil {
+		return nil, fmt.Errorf("data_base64: %w", err)
+	}
+	return s.attachDocument(a.StepID, a.Filename, a.Title, data)
+}
+
+// attachDocument stores a model or board layout on a document step of a draft.
+// A step that is not a document step is turned into one: that is what the
+// manual needs to show the asset, and creating the step is what the agent
+// meant anyway. The file is identified by its content (store.SniffDocument),
+// so a .stl that is really HTML is refused rather than stored as markup.
+func (s *Server) attachDocument(stepID int64, filename, title string, data []byte) (map[string]any, error) {
+	st, err := s.draftStep(stepID)
+	if err != nil {
+		return nil, err
+	}
+	if st.ItemType != "document" {
+		if st.ItemType == "slot" {
+			return nil, errors.New("a variant step cannot carry a document; use a separate step")
+		}
+		if _, err := s.db.Exec(`UPDATE manual_step SET item_type='document' WHERE id=?`, stepID); err != nil {
+			return nil, err
+		}
+	}
+	if filename == "" {
+		filename = "document"
+	}
+	id, err := store.AddDocument(s.db, stepID, filename, data)
+	if err != nil {
+		return nil, err
+	}
+	if t := strings.TrimSpace(title); t != "" {
+		if _, err := s.db.Exec(`UPDATE manual_step SET title=?,updated_at=datetime('now') WHERE id=?`, t, stepID); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{"document_id": id, "step_id": stepID}, nil
+}
+
+// mcpDocument takes raw document bytes (POST /mcp/documents?step_id=N), so a
+// model on disk does not have to travel through the model's context as base64.
+func (s *Server) mcpDocument(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "POST the file bytes", http.StatusMethodNotAllowed)
+		return
+	}
+	stepID := parseOptInt(r.URL.Query().Get("step_id"))
+	if stepID == nil {
+		http.Error(w, "step_id required", 400)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, store.MaxDocumentBytes+1))
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	out, err := s.attachDocument(*stepID, r.URL.Query().Get("filename"), r.URL.Query().Get("title"), data)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // mcpImage takes a raw image body (POST /mcp/images?step_id=N&caption=...),
