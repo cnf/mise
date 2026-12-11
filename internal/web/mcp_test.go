@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -242,5 +244,119 @@ func TestDraftAcceptAndDiscard(t *testing.T) {
 	// discard refuses a non-draft
 	if rec := postAction(t, h, frame, "discard_draft"); rec.Code != 409 {
 		t.Fatalf("discard of a user assembly: %d", rec.Code)
+	}
+}
+
+func TestMCPWritesManual(t *testing.T) {
+	srv, h, ids := newTestServer(t)
+	db := srv.db
+	d, _ := tool(t, h, "create_draft_assembly", map[string]any{"name": "Flapper box"})
+	asm := int64(d["id"].(float64))
+	r, _ := tool(t, h, "add_line", map[string]any{"assembly_id": asm, "part_id": ids["bolt"], "qty": 8})
+	bolts := int64(r["line_id"].(float64))
+	tool(t, h, "add_subassembly", map[string]any{"assembly_id": asm, "child_assembly_id": ids["pcbA"]})
+
+	// a sub-assembly step, then an action step using 4 of the 8 bolts
+	r, isErr := tool(t, h, "add_step", map[string]any{"assembly_id": asm, "title": "Build the board", "subassembly_id": ids["pcbA"]})
+	if isErr {
+		t.Fatalf("sub step: %v", r)
+	}
+	board := int64(r["step_id"].(float64))
+	r, isErr = tool(t, h, "add_step", map[string]any{"assembly_id": asm, "title": "Bolt the uprights", "body": "Hand tight first.",
+		"needs": []map[string]any{{"line_id": bolts, "qty": 4}}})
+	if isErr {
+		t.Fatalf("add step: %v", r)
+	}
+	step := int64(r["step_id"].(float64))
+	st, _ := store.GetStep(db, step)
+	if len(st.Needs) != 1 || st.Needs[0].Qty != 4 || st.Body != "Hand tight first." {
+		t.Fatalf("step = %+v", st)
+	}
+
+	// a line from another assembly is refused, and leaves no half-made step
+	frameLines, _ := store.Lines(db, ids["frame"])
+	r, isErr = tool(t, h, "add_step", map[string]any{"assembly_id": asm, "title": "Wrong",
+		"needs": []map[string]any{{"line_id": frameLines[0].ID}}})
+	if !isErr {
+		t.Fatalf("foreign line accepted: %v", r)
+	}
+	if steps, _ := store.Steps(db, asm); len(steps) != 2 {
+		t.Fatalf("steps = %d after refused add, want 2", len(steps))
+	}
+	// more than the line holds is refused by update, and the list is kept
+	if r, isErr = tool(t, h, "update_step", map[string]any{"step_id": step, "needs": []map[string]any{{"line_id": bolts, "qty": 9}}}); !isErr {
+		t.Fatalf("over-qty accepted: %v", r)
+	}
+	if st, _ = store.GetStep(db, step); len(st.Needs) != 1 {
+		t.Fatalf("needs lost on refused update: %+v", st.Needs)
+	}
+	if r, isErr = tool(t, h, "update_step", map[string]any{"step_id": step, "title": "Bolt the uprights square", "needs": []map[string]any{}}); isErr {
+		t.Fatalf("update: %v", r)
+	}
+	if st, _ = store.GetStep(db, step); st.Title != "Bolt the uprights square" || len(st.Needs) != 0 || st.Body != "Hand tight first." {
+		t.Fatalf("after update = %+v", st)
+	}
+
+	// move puts the bolting first
+	if r, isErr = tool(t, h, "move_step", map[string]any{"step_id": step, "direction": "up"}); isErr {
+		t.Fatalf("move: %v", r)
+	}
+	if steps, _ := store.Steps(db, asm); steps[0].ID != step {
+		t.Fatalf("order after move: %d first", steps[0].ID)
+	}
+
+	// images: base64 through the tool, raw bytes through /mcp/images; the
+	// type comes from the bytes
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
+	if r, isErr = tool(t, h, "attach_image", map[string]any{"step_id": step, "data_base64": base64.StdEncoding.EncodeToString(png), "caption": "front"}); isErr {
+		t.Fatalf("attach: %v", r)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp/images?step_id="+strconv.FormatInt(step, 10)+"&filename=p.png", bytes.NewReader(png)))
+	if rec.Code != 200 {
+		t.Fatalf("raw upload: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp/images?step_id="+strconv.FormatInt(step, 10), strings.NewReader("not an image")))
+	if rec.Code != 400 {
+		t.Fatalf("non-image upload: %d", rec.Code)
+	}
+	if st, _ = store.GetStep(db, step); len(st.Images) != 2 || st.Images[0].Mime != "image/png" || st.Images[0].Caption != "front" {
+		t.Fatalf("images = %+v", st.Images)
+	}
+
+	// get_assembly shows the manual the agent wrote
+	g, _ := tool(t, h, "get_assembly", map[string]any{"id": asm})
+	if steps := g["steps"].([]any); len(steps) != 2 || steps[0].(map[string]any)["images"].(float64) != 2 {
+		t.Fatalf("get_assembly steps = %v", g["steps"])
+	}
+
+	if r, isErr = tool(t, h, "remove_step", map[string]any{"step_id": board}); isErr {
+		t.Fatalf("remove: %v", r)
+	}
+
+	// the user's own manual is off limits, through every door
+	own, err := store.AddStep(db, &store.Step{AssemblyID: ids["frame"], ItemType: "note", Title: "Mine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string]map[string]any{
+		"add_step":     {"assembly_id": ids["frame"], "title": "x"},
+		"update_step":  {"step_id": own, "title": "x"},
+		"remove_step":  {"step_id": own},
+		"move_step":    {"step_id": own, "direction": "down"},
+		"attach_image": {"step_id": own, "data_base64": base64.StdEncoding.EncodeToString(png)},
+	} {
+		if r, isErr := tool(t, h, name, args); !isErr || !strings.Contains(r["error"].(string), "not a draft") {
+			t.Errorf("%s on a user step: %v", name, r)
+		}
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp/images?step_id="+strconv.FormatInt(own, 10), bytes.NewReader(png)))
+	if rec.Code != 400 {
+		t.Errorf("raw upload to a user step: %d", rec.Code)
+	}
+	if st, _ := store.GetStep(db, own); st == nil || st.Title != "Mine" || len(st.Images) != 0 {
+		t.Fatalf("user step changed: %+v", st)
 	}
 }

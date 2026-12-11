@@ -101,6 +101,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/partdb/search", s.partdbSearchAPI)
 	mux.HandleFunc("/ibom/import", s.ibomImport)
 	mux.HandleFunc("/mcp", s.mcp)
+	mux.HandleFunc("/mcp/images", s.mcpImage)
 	mux.HandleFunc("/manuals/", s.manualByID)
 	mux.HandleFunc("/steps/new", s.stepNew)
 	mux.HandleFunc("/steps/upload", s.imageUpload)
