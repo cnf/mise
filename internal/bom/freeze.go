@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/store"
 )
 
 // FreezeBuild computes the gather list for the build's current selections and

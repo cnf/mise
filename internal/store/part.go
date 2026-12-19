@@ -2,8 +2,11 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/cnf/mise/internal/value"
 )
 
 type Part struct {
@@ -20,16 +23,20 @@ type Part struct {
 	Manufacturer string   `json:"manufacturer"`
 	Attrs        string   `json:"attrs"`
 	Notes        string   `json:"notes"`
+	Unit         string   `json:"unit"` // what Qty counts: pcs, cm, m, g, ...
 }
 
 // ---------- parts ----------
 
 func ListParts(db *sql.DB, q string) ([]Part, error) {
-	sqlStr := `SELECT id,name,kind,description,unit_price,currency,vendor_url,datasheet_url,partdb_id,mpn,manufacturer,attrs,notes FROM part`
+	sqlStr := `SELECT id,name,kind,description,unit_price,currency,vendor_url,datasheet_url,partdb_id,mpn,manufacturer,attrs,notes,unit FROM part`
 	var args []any
 	if s := strings.TrimSpace(q); s != "" {
 		sqlStr += ` WHERE name LIKE ? OR description LIKE ? OR attrs LIKE ? OR mpn LIKE ? OR manufacturer LIKE ?`
-		like := "%" + s + "%"
+		// a space in the query also matches "_" or "-": KiCad footprints
+		// join words with underscores ("1P1T NO" finds SW_Push_1P1T_NO_...).
+		// LIKE's "_" matches any one character.
+		like := "%" + strings.Join(strings.Fields(s), "_") + "%"
 		args = append(args, like, like, like, like, like)
 	}
 	sqlStr += ` ORDER BY kind, name COLLATE NOCASE`
@@ -37,14 +44,61 @@ func ListParts(db *sql.DB, q string) ([]Part, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	return scanParts(rows)
+	parts, err := scanParts(rows)
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	want, isValue := value.Parse(q)
+	if !isValue {
+		return parts, nil
+	}
+	// The query is a value ("100pf"): also match parts carrying the same value
+	// in another spelling ("0.1nF"). Text matches stay; value matches join them
+	// in the list's usual order.
+	all, err := ListParts(db, "")
+	if err != nil {
+		return nil, err
+	}
+	hit := map[int64]bool{}
+	for _, p := range parts {
+		hit[p.ID] = true
+	}
+	var out []Part
+	for _, p := range all {
+		if hit[p.ID] || partHasValue(p, want) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// partHasValue reports whether p carries v: in the value an import recorded,
+// or as a word of its name ("100μF 50V" → "100μF", "50V"). Units must agree
+// when both sides state one; a bare number on either side matches any unit.
+func partHasValue(p Part, v value.Value) bool {
+	cands := strings.FieldsFunc(p.Name, func(r rune) bool {
+		return r == ' ' || r == '(' || r == ')' || r == ','
+	})
+	var a struct {
+		Value string `json:"value"`
+	}
+	if json.Unmarshal([]byte(p.Attrs), &a) == nil && a.Value != "" {
+		cands = append(cands, a.Value)
+	}
+	for _, c := range cands {
+		got, ok := value.Parse(c)
+		if ok && got.Num == v.Num && (got.Unit == "" || v.Unit == "" || got.Unit == v.Unit) {
+			return true
+		}
+	}
+	return false
 }
 
 func GetPart(db *sql.DB, id int64) (*Part, error) {
-	row := db.QueryRow(`SELECT id,name,kind,description,unit_price,currency,vendor_url,datasheet_url,partdb_id,mpn,manufacturer,attrs,notes FROM part WHERE id=?`, id)
+	row := db.QueryRow(`SELECT id,name,kind,description,unit_price,currency,vendor_url,datasheet_url,partdb_id,mpn,manufacturer,attrs,notes,unit FROM part WHERE id=?`, id)
 	var p Part
-	err := row.Scan(&p.ID, &p.Name, &p.Kind, &p.Description, &p.UnitPrice, &p.Currency, &p.VendorURL, &p.DatasheetURL, &p.PartDBID, &p.MPN, &p.Manufacturer, &p.Attrs, &p.Notes)
+	err := row.Scan(&p.ID, &p.Name, &p.Kind, &p.Description, &p.UnitPrice, &p.Currency, &p.VendorURL, &p.DatasheetURL, &p.PartDBID, &p.MPN, &p.Manufacturer, &p.Attrs, &p.Notes, &p.Unit)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -61,17 +115,20 @@ func UpsertPart(db *sql.DB, p *Part) (int64, error) {
 	if p.Currency == "" {
 		p.Currency = "EUR"
 	}
+	if strings.TrimSpace(p.Unit) == "" {
+		p.Unit = "pcs"
+	}
 	if p.ID == 0 {
-		res, err := db.Exec(`INSERT INTO part (name,kind,description,unit_price,currency,vendor_url,datasheet_url,partdb_id,mpn,manufacturer,attrs,notes)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-			p.Name, p.Kind, p.Description, p.UnitPrice, p.Currency, p.VendorURL, p.DatasheetURL, p.PartDBID, p.MPN, p.Manufacturer, p.Attrs, p.Notes)
+		res, err := db.Exec(`INSERT INTO part (name,kind,description,unit_price,currency,vendor_url,datasheet_url,partdb_id,mpn,manufacturer,attrs,notes,unit)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			p.Name, p.Kind, p.Description, p.UnitPrice, p.Currency, p.VendorURL, p.DatasheetURL, p.PartDBID, p.MPN, p.Manufacturer, p.Attrs, p.Notes, p.Unit)
 		if err != nil {
 			return 0, err
 		}
 		return res.LastInsertId()
 	}
-	_, err := db.Exec(`UPDATE part SET name=?,kind=?,description=?,unit_price=?,currency=?,vendor_url=?,datasheet_url=?,partdb_id=?,mpn=?,manufacturer=?,attrs=?,notes=?,updated_at=datetime('now') WHERE id=?`,
-		p.Name, p.Kind, p.Description, p.UnitPrice, p.Currency, p.VendorURL, p.DatasheetURL, p.PartDBID, p.MPN, p.Manufacturer, p.Attrs, p.Notes, p.ID)
+	_, err := db.Exec(`UPDATE part SET name=?,kind=?,description=?,unit_price=?,currency=?,vendor_url=?,datasheet_url=?,partdb_id=?,mpn=?,manufacturer=?,attrs=?,notes=?,unit=?,updated_at=datetime('now') WHERE id=?`,
+		p.Name, p.Kind, p.Description, p.UnitPrice, p.Currency, p.VendorURL, p.DatasheetURL, p.PartDBID, p.MPN, p.Manufacturer, p.Attrs, p.Notes, p.Unit, p.ID)
 	return p.ID, err
 }
 
@@ -100,7 +157,7 @@ func scanParts(rows *sql.Rows) ([]Part, error) {
 	var out []Part
 	for rows.Next() {
 		var p Part
-		if err := rows.Scan(&p.ID, &p.Name, &p.Kind, &p.Description, &p.UnitPrice, &p.Currency, &p.VendorURL, &p.DatasheetURL, &p.PartDBID, &p.MPN, &p.Manufacturer, &p.Attrs, &p.Notes); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Kind, &p.Description, &p.UnitPrice, &p.Currency, &p.VendorURL, &p.DatasheetURL, &p.PartDBID, &p.MPN, &p.Manufacturer, &p.Attrs, &p.Notes, &p.Unit); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

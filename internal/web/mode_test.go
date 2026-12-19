@@ -2,11 +2,15 @@ package web
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // Read mode is the default; edit mode is opt-in (?edit=1). This is the rule the
@@ -207,5 +211,177 @@ func TestPropagateModeReachesSubManuals(t *testing.T) {
 	}
 	if ref.Back != "/manuals/1?edit=1" {
 		t.Errorf("sub-manual back-link = %q, want the parent's", ref.Back)
+	}
+}
+
+// Adding a part posts to the bare assembly URL, so edit mode survives only if
+// the handler honours _back. A regression here drops you into read mode after
+// every add.
+func TestAssemblyMutationStaysInEditMode(t *testing.T) {
+	db, ids := mkFixture(t)
+	srv, err := New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+	post := func(back string) string {
+		form := url.Values{"_action": {"add_part"}, "part_id": {strconv.FormatInt(ids["bolt"], 10)}, "qty": {"1"}}
+		if back != "" {
+			form.Set("_back", back)
+		}
+		path := "/assemblies/" + strconv.FormatInt(ids["frame"], 10)
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		return rec.Header().Get("Location")
+	}
+	if loc := post(path0(ids) + "?edit=1"); !strings.HasSuffix(loc, "?edit=1") {
+		t.Errorf("add from edit mode redirected to %q, want ?edit=1", loc)
+	}
+	if loc := post(""); strings.Contains(loc, "edit") {
+		t.Errorf("add from read mode redirected to %q, want no edit", loc)
+	}
+}
+
+func path0(ids map[string]int64) string { return "/assemblies/" + strconv.FormatInt(ids["frame"], 10) }
+
+// Searching for a part that does not exist creates it from the add box; an
+// existing name is reused, not duplicated.
+func TestAddPartCreatesWhenMissing(t *testing.T) {
+	db, ids := mkFixture(t)
+	srv, _ := New(db)
+	h := srv.Handler()
+	post := func(f url.Values) {
+		f.Set("_action", "add_part")
+		f.Set("_back", path0(ids)+"?edit=1")
+		req := httptest.NewRequest(http.MethodPost, path0(ids), strings.NewReader(f.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+	}
+	count := func() int { p, _ := store.ListParts(db, ""); return len(p) }
+	before := count()
+	post(url.Values{"new_part_name": {"Brand new nut"}, "new_part_kind": {"fastener"}, "qty": {"4"}})
+	if count() != before+1 {
+		t.Fatal("part was not created")
+	}
+	ps, _ := store.ListParts(db, "Brand new nut")
+	if len(ps) != 1 || ps[0].Kind != "fastener" {
+		t.Fatalf("created part wrong: %+v", ps)
+	}
+	post(url.Values{"new_part_name": {"brand NEW nut"}, "new_part_kind": {"bogus"}, "qty": {"1"}})
+	if count() != before+1 {
+		t.Error("same name (any case) must reuse the existing part")
+	}
+	post(url.Values{"new_part_name": {"Odd"}, "new_part_kind": {"bogus"}, "qty": {"1"}})
+	if ps, _ := store.ListParts(db, "Odd"); len(ps) != 1 || ps[0].Kind != "bogus" {
+		t.Errorf("a typed kind should be kept as typed (kinds are open): %+v", ps)
+	}
+	lines, _ := store.Lines(db, ids["frame"])
+	n := 0
+	for _, l := range lines {
+		if l.PartName == "Brand new nut" || l.PartName == "Odd" {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Errorf("want 3 lines added, got %d", n)
+	}
+}
+
+// A part sold by length keeps its unit through gather, and the quantity
+// multiplies through a sub-assembly: 2 harnesses x 40 cm = 80 cm.
+func TestPartUnitThroughGather(t *testing.T) {
+	db, ids := mkFixture(t)
+	wire, err := store.UpsertPart(db, &store.Part{Name: "Wire x", Kind: "wire", Unit: "cm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := store.GetPart(db, ids["bolt"]); p.Unit != "pcs" {
+		t.Errorf("default unit = %q, want pcs", p.Unit)
+	}
+	harness, _ := store.UpsertAssembly(db, &store.Assembly{Name: "Harness"})
+	if _, err := store.AddLine(db, &store.Line{AssemblyID: harness, ItemType: "part", PartID: &wire, Qty: 40}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddLine(db, &store.Line{AssemblyID: ids["frame"], ItemType: "assembly", ChildAssemblyID: &harness, Qty: 2}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := bom.Gather(db, ids["frame"], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range g.Total {
+		if p.PartID == wire {
+			found = true
+			if p.Qty != 80 || p.Unit != "cm" {
+				t.Errorf("wire = %v %q, want 80 cm", p.Qty, p.Unit)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("wire missing from the gather")
+	}
+	// the summary counts the wire as one component, not 80
+	srv, _ := New(db)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path0(ids), nil))
+	want := 0
+	for _, p := range g.Total {
+		if isPieces(p.Unit) {
+			want += int(p.Qty)
+		} else {
+			want++
+		}
+	}
+	if !strings.Contains(rec.Body.String(), "<b>"+strconv.Itoa(want)+"</b><span class=\"muted small\">components") {
+		t.Errorf("component count should be %d (wire counted once)", want)
+	}
+	if got := QtyU(80, "cm"); got != "80 cm" {
+		t.Errorf("QtyU = %q", got)
+	}
+	if got := QtyU(4, "pcs"); got != "4×" {
+		t.Errorf("QtyU pieces = %q", got)
+	}
+	if got := TrimNum(0.1 + 0.2); got != "0.3" {
+		t.Errorf("TrimNum float noise: %q", got)
+	}
+}
+
+// Rotation is a stored quarter-turn count, applied on display; the image bytes
+// never change, and four turns come back to 0.
+func TestImageRotation(t *testing.T) {
+	db, ids := mkFixture(t)
+	stepID, _ := store.AddStep(db, &store.Step{AssemblyID: ids["frame"], ItemType: "note", Title: "photo"})
+	png := []byte("\x89PNG\r\n\x1a\n")
+	imgID, err := store.AddImage(db, stepID, "a.png", "image/png", png, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rot := func() int {
+		s, _ := store.GetStep(db, stepID)
+		return s.Images[0].Rotation
+	}
+	for i, want := range []int{90, 180, 270, 0} {
+		if err := store.RotateImage(db, imgID, 1); err != nil || rot() != want {
+			t.Fatalf("cw step %d: got %d want %d (%v)", i, rot(), want, err)
+		}
+	}
+	if err := store.RotateImage(db, imgID, -1); err != nil || rot() != 270 {
+		t.Errorf("ccw from 0 should be 270, got %d", rot())
+	}
+	if b, _, _ := store.ImageBytes(db, imgID); !bytes.Equal(b, png) {
+		t.Error("rotating must not touch the stored bytes")
+	}
+	if err := store.RotateImage(db, 99999, 1); err == nil {
+		t.Error("rotating a missing image should fail")
 	}
 }

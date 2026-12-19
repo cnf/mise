@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // ---------- builds ----------

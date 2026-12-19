@@ -100,7 +100,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 input,select,textarea{background:var(--surface);color:var(--fg);
   border:1px solid var(--line);border-radius:var(--r1);padding:.45rem .6rem;font:inherit}
 input:focus,select:focus,textarea:focus{border-color:var(--line-strong)}
-textarea{width:100%;min-height:4rem}
+textarea{width:100%;min-height:9rem;resize:vertical;line-height:1.45}
+.stepbody textarea{min-height:12rem}
 button{background:var(--acc);color:var(--on-acc);border:0;border-radius:var(--r1);
   padding:.5rem .9rem;font:inherit;font-weight:650;cursor:pointer}
 button:hover{background:var(--acc-hover)}
@@ -179,6 +180,7 @@ details.card[open]>summary .r{visibility:hidden}
 .hit .hm{color:var(--faint);font-size:var(--fs-xs);font-family:ui-monospace,Menlo,monospace;align-self:center}
 .hit .hd{grid-column:1/-1;color:var(--dim);font-size:var(--fs-sm)}
 .hit[hidden],.hits[hidden]{display:none}
+.hit.create .hn{color:var(--acc)}
 .hit.none{color:var(--dim);cursor:default}
 /* ---- the two verbs: gather / build, stated open ---------------------- */
 .verbs{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:0 0 1.5rem}
@@ -235,10 +237,41 @@ ul.plist li.dnp .nm{text-decoration:line-through}
 .stepnum{width:2.2rem;height:2.2rem;border-radius:50%;background:var(--acc);
   color:var(--on-acc);display:flex;align-items:center;justify-content:center;
   font-weight:800;font-size:1rem}
+/* text left, picture or model right (iFixit style); a step with neither, or an
+   embedded board that needs the width, stays one column. Stacks when narrow. */
+.stepbody{min-width:0}
+.stepbody.sbs{display:grid;grid-template-columns:minmax(13rem,1fr) minmax(0,1.7fr);
+  column-gap:1.4rem;align-items:start}
+.stepbody.sbs>*:not(.steptxt):not(.stepmedia){grid-column:1/-1}
+.stepbody.sbs .stepmedia{grid-column:2;grid-row:1}
+.stepbody.sbs .steptxt{grid-column:1;grid-row:1}
+.stepbody.sbs .stepmedia>*:first-child,.stepbody.sbs .stepmedia figure:first-child{margin-top:0}
+.stepbody.sbs model-viewer.model{margin-top:0}
+@media (max-width:820px){.stepbody.sbs{display:block}}
+.needs{margin:.6rem 0}
+.needs ul{list-style:none;margin:.2rem 0 0;padding:0}
+.needs li{padding:.15rem 0;border-bottom:1px solid var(--line)}
+.needs li:last-child{border-bottom:0}
+.needs .nq{color:var(--acc);font-weight:700;font-variant-numeric:tabular-nums;margin-right:.2rem}
+.needs li form{display:inline;margin:0}
+.needs li .x{background:none;border:0;color:var(--dim);padding:0 0 0 .4rem;cursor:pointer;font-size:1rem;line-height:1}
 .steptitle{font-weight:650;font-size:1.02rem;margin-bottom:.2rem}
-.steptext{color:var(--dim);white-space:pre-wrap;margin-bottom:.4rem}
+.steptext{color:var(--dim);margin-bottom:.4rem}
+.steptext>*:first-child{margin-top:0}.steptext>*:last-child{margin-bottom:0}
+.steptext p{margin:.4rem 0}
+.steptext ul,.steptext ol{margin:.4rem 0;padding-left:1.4rem}
+.steptext li{margin:.15rem 0}
+.steptext h3,.steptext h4,.steptext h5{color:var(--fg);margin:.7rem 0 .25rem;font-size:1rem}
+.steptext h4,.steptext h5{font-size:.95rem}
+.steptext strong{color:var(--fg)}
+.steptext code{background:var(--surface-2);border-radius:4px;padding:.05rem .3rem;font-size:.9em}
 .step img{max-width:100%;max-height:22rem;border-radius:var(--r1);display:block;margin:.4rem 0}
 .step figure{margin:.5rem 0}
+/* a quarter-turned photo: the box is sized to the turned picture by the script
+   in "foot"; the image is centred in it and rotated about its middle */
+.rot{position:relative;margin:.4rem 0;max-width:100%}
+.rot img{position:absolute;left:50%;top:50%;max-width:none;max-height:none;margin:0}
+.rotbar{display:inline-flex;gap:.3rem;margin-left:.4rem}.rotbar form{margin:0}
 .step .meta{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.55rem 0 0}
 /* the bar that says which build the manual is being read as */
 .viewing{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;
@@ -260,9 +293,56 @@ ul.plist li.dnp .nm{text-decoration:line-through}
 .ibom{width:100%;height:34rem;border:1px solid var(--line);border-radius:var(--r1);
   background:var(--paper);margin:.5rem 0}
 model-viewer.model{width:100%;height:30rem;border:1px solid var(--line);
-  border-radius:var(--r1);margin:.5rem 0;display:block;background:var(--bg)}
+  border-radius:var(--r1);margin:.5rem 0;display:block;
+  background:linear-gradient(180deg,var(--surface-2),var(--bg))}
 .docbar{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}
 .docbar form{margin:0}
+/* ---- naming review: now → proposed, read across one row ------------- */
+.nbar{display:flex;gap:.8rem;align-items:flex-start;flex-wrap:wrap;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r2);padding:.6rem .9rem;margin:.8rem 0 1rem}
+.nbar code{color:var(--dim);font-size:var(--fs-sm)}
+.ntpl{flex:1;min-width:16rem}
+.ntpl summary{cursor:pointer;list-style:none;padding:.3rem 0}
+.ntpl summary::-webkit-details-marker{display:none}
+.ntpl .ntl{color:var(--link);margin-left:.3rem}
+.ntpl[open] .ntl{visibility:hidden}
+.ntpl form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0 .2rem}
+.nasst{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:0}
+.nrv{display:grid;grid-template-columns:minmax(0,1fr) 1.4rem minmax(0,1fr) 3.6rem 3.6rem;
+  column-gap:.6rem;align-items:start;padding:.55rem 1.1rem;border-bottom:1px solid var(--line);
+  border-left:3px solid transparent}
+.nhead{color:var(--faint);font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;
+  letter-spacing:.07em;border-bottom-color:var(--line-strong)}
+.nrow:hover{background:var(--surface-2)}
+.nrow.nchg{border-left-color:var(--acc)}
+.nrow.nstale{border-left-color:var(--warn)}
+.nrow:has(input[value=accept]:checked){background:rgba(127,209,139,.07)}
+.nrow:has(input[value=keep]:checked) .nprop{opacity:.5}
+.nnow{text-align:right;min-width:0;overflow-wrap:anywhere}
+.nnow .nnm{color:var(--fg)}
+.nds{color:var(--faint);font-size:var(--fs-xs);overflow-wrap:anywhere}
+.narr{color:var(--faint);text-align:center}
+.nprop{min-width:0;overflow-wrap:anywhere}
+.npn{cursor:text;border-radius:6px}
+.npn:hover{background:var(--surface-2);outline:1px dashed var(--line-strong)}
+.nprop .npi{width:100%}
+.nc{text-align:center}
+.nc input{color-scheme:dark;accent-color:var(--acc);width:1rem;height:1rem;cursor:pointer}
+.wgone{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--err)}
+.wsame{color:var(--dim)}
+.wnew{color:var(--fg);font-weight:650;background:rgba(255,103,0,.16);border-radius:4px;padding:0 .15rem}
+.nkey{display:inline-block;width:3px;height:.9em;vertical-align:-.1em;margin:0 .3rem 0 .6rem}
+.nkey-chg{background:var(--acc)}.nkey-stale{background:var(--warn)}
+.ngrp{padding:.7rem 1.1rem;border-bottom:1px solid var(--line);margin:0}
+.ngname{display:flex;gap:.6rem;align-items:center;margin-bottom:.4rem}
+.nmr{display:grid;grid-template-columns:3.6rem 3.6rem minmax(0,1fr);column-gap:.6rem;padding:.25rem 0}
+.nmr.nhead{padding:0;border:0}
+.nfoot{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.nkinds{margin:.2rem 0 .7rem;display:flex;flex-wrap:wrap;gap:.35rem}
+.nkinds .tag{text-decoration:none}
+.nkinds .tag.on{background:var(--acc);color:var(--on-acc);font-weight:700}
+.nkinds .tag.faint{color:var(--faint)}
+.ninf{color:var(--warn);border-bottom:1px dotted var(--warn)}
 </style>
 </head><body>
 <header>
@@ -279,4 +359,5 @@ model-viewer.model{width:100%;height:30rem;border:1px solid var(--line);
 <main>
 {{end}}
 
-{{define "foot"}}</main></body></html>{{end}}
+{{define "foot"}}</main>
+<script src="/assets/app.js"></script></body></html>{{end}}

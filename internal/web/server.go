@@ -6,8 +6,12 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strings"
 
-	"example.com/cnf/mise/internal/partdb"
+	"github.com/cnf/mise/internal/llm"
+	"github.com/cnf/mise/internal/md"
+	"github.com/cnf/mise/internal/naming"
+	"github.com/cnf/mise/internal/partdb"
 )
 
 //go:embed templates/*.html
@@ -16,11 +20,27 @@ var templateFiles embed.FS
 //go:embed assets/model-viewer.min.js
 var modelViewerJSBytes []byte
 
+//go:embed assets/app.js
+var appJSBytes []byte
+
 // Server holds the shared dependencies every page handler needs: the database
 // and the parsed template set.
 type Server struct {
-	db   *sql.DB
-	tmpl *template.Template
+	db     *sql.DB
+	tmpl   *template.Template
+	assist naming.Asker // nil: no assistant configured
+	job    assistJob    // the background assistant run
+	// suggested holds the assistant's last template proposal per kind until
+	// the user saves a template for it; it is never saved by itself.
+	suggested suggestedTemplates
+}
+
+// SetAssistant enables the LLM assistant; nil disables it.
+func (s *Server) SetAssistant(a naming.Asker) {
+	if c, ok := a.(*llm.Client); ok && c == nil {
+		a = nil // a nil *Client in an interface is not a nil interface
+	}
+	s.assist = a
 }
 
 // New parses the embedded templates and returns a Server over db. Every
@@ -37,11 +57,17 @@ func New(db *sql.DB) (*Server, error) {
 // funcMap is the one template FuncMap; tests parse with it too.
 func funcMap() template.FuncMap {
 	return template.FuncMap{
-		"trimNum":   TrimNum,
-		"price":     func(p *float64) string { return StrFmt(p) },
-		"mul":       func(p *float64, q float64) string { return MulFmt(p, q) },
-		"inc":       func(i int) int { return i + 1 },
-		"partdbTpl": func() string { return partdb.WebURL(0) },
+		"trimNum":    TrimNum,
+		"qtyU":       QtyU,
+		"md":         md.Render,
+		"rotActions": func() map[string]string { return map[string]string{"rotate_ccw": "↺", "rotate_cw": "↻"} },
+		"isPcs":      isPieces,
+		"unitLabel":  UnitLabel,
+		"price":      func(p *float64) string { return StrFmt(p) },
+		"mul":        func(p *float64, q float64) string { return MulFmt(p, q) },
+		"inc":        func(i int) int { return i + 1 },
+		"join":       strings.Join,
+		"partdbTpl":  func() string { return partdb.WebURL(0) },
 		"partdbURL": func(id *int64) string {
 			if id == nil {
 				return ""
@@ -57,6 +83,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", s.home)
 	mux.HandleFunc("/parts", s.parts)
 	mux.HandleFunc("/parts/new", s.partNew)
+	mux.HandleFunc("/parts/naming", s.namingPage)
 	mux.HandleFunc("/parts/", s.partByID)
 	mux.HandleFunc("/assemblies", s.assemblies)
 	mux.HandleFunc("/assemblies/new", s.assemblyNew)
@@ -73,6 +100,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/partdb/sync", s.partdbSync)
 	mux.HandleFunc("/api/partdb/search", s.partdbSearchAPI)
 	mux.HandleFunc("/ibom/import", s.ibomImport)
+	mux.HandleFunc("/mcp", s.mcp)
+	mux.HandleFunc("/mcp/images", s.mcpImage)
+	mux.HandleFunc("/mcp/documents", s.mcpDocument)
 	mux.HandleFunc("/manuals/", s.manualByID)
 	mux.HandleFunc("/steps/new", s.stepNew)
 	mux.HandleFunc("/steps/upload", s.imageUpload)
@@ -81,6 +111,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/images/", s.imageByID)
 	mux.HandleFunc("/documents/", s.documentByID)
 	mux.HandleFunc("/assets/model-viewer.min.js", s.modelViewerJS)
+	mux.HandleFunc("/assets/model-env.png", s.modelEnvPNG)
+	mux.HandleFunc("/assets/app.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(appJSBytes)
+	})
 	return mux
 }
 

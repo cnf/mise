@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // parseTemplates mirrors main(): the same FuncMap and the same file set. If a
@@ -68,9 +68,9 @@ func TestTemplatesParseAndRender(t *testing.T) {
 
 	pages := map[string]any{
 		"home.html":       map[string]any{"Parts": parts, "Assemblies": asms, "Builds": builds, "PartCount": len(parts), "AsmCount": len(asms), "BuildCount": len(builds)},
-		"parts.html":      map[string]any{"Parts": parts, "Q": "", "Kinds": partKinds},
-		"part_edit.html":  map[string]any{"Part": &store.Part{Currency: "EUR", Kind: "other", Attrs: "{}"}, "Kinds": partKinds},
-		"part_view.html":  map[string]any{"Part": &store.Part{ID: 1, Name: "M4x20", Kind: "fastener", Attrs: "{}}"}, "Kinds": partKinds},
+		"parts.html":      map[string]any{"Parts": parts, "Q": "", "Kinds": baseKinds},
+		"part_edit.html":  map[string]any{"Part": &store.Part{Currency: "EUR", Kind: "other", Attrs: "{}"}, "Kinds": baseKinds},
+		"part_view.html":  map[string]any{"Part": &store.Part{ID: 1, Name: "M4x20", Kind: "fastener", Attrs: "{}}"}, "Kinds": baseKinds},
 		"assemblies.html": map[string]any{"Rows": []any{}},
 		"assembly_edit.html": map[string]any{
 			"Assembly": frame, "Parts": parts, "All": asms,
@@ -89,6 +89,16 @@ func TestTemplatesParseAndRender(t *testing.T) {
 		},
 		"gather.html":      map[string]any{"Gather": g},
 		"ibom_import.html": map[string]any{},
+		"naming.html": map[string]any{
+			"Template": "{prefix} {value}", "Default": "{prefix} {value}", "Fields": []string{"prefix", "value"},
+			"Pending": []namingRow{{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true},
+				{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true, Assisted: true, AssistStale: true},
+				{Part: parts[0], Proposed: "R 1kΩ 0805", Changed: true, Assisted: true, Note: "n", AssistChanged: []string{"value", "package"}}},
+			"Clashing":  []clashGroup{{Proposed: "TP Keystone 5015", Rows: []namingRow{{Part: parts[0], Proposed: "TP Keystone 5015", Changed: true, Clash: 1, Assisted: true}}}},
+			"Settled":   []namingRow{{Part: parts[0], Proposed: "x", Changed: true, Decided: true}},
+			"Uncovered": parts, "Answered": "2", "Merged": "3", "Imported": "5", "ImportErr": "", "Assembly": frame,
+			"HasAssistant": true, "Assist": AssistStatus{Running: false, Done: 5, Total: 20, Err: "x"}, "AnyAssisted": true, "Stale": 2,
+		},
 	}
 
 	for name, data := range pages {

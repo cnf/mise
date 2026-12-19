@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"example.com/cnf/mise/internal/xdg"
+	"github.com/cnf/mise/internal/xdg"
 )
 
 type PdbRef struct {

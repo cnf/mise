@@ -21,6 +21,9 @@ import (
 var Migrations = []struct {
 	Name string
 	Stmt string
+	// Fn, if set, runs after Stmt in the same transaction, for a backfill that
+	// needs Go logic SQL cannot express.
+	Fn func(*sql.Tx) error
 }{
 	{"001_init", `
 CREATE TABLE IF NOT EXISTS project (
@@ -100,7 +103,7 @@ CREATE TABLE IF NOT EXISTS partdb_cache (
 );
 
 INSERT OR IGNORE INTO project (id, name) VALUES (1, 'Default');
-`},
+`, nil},
 
 	// 002 adds variant slots: a named point in an assembly where the builder
 	// picks one of several alternatives (PCB rev A/B/C, faller type 1/2). A slot
@@ -158,7 +161,7 @@ INSERT INTO assembly_line_new (id, assembly_id, sort, item_type, part_id, child_
 DROP TABLE assembly_line;
 ALTER TABLE assembly_line_new RENAME TO assembly_line;
 CREATE INDEX IF NOT EXISTS idx_line_assembly ON assembly_line(assembly_id);
-`},
+`, nil},
 
 	// 003 adds the authored manual: ordered Steps per assembly, optional images,
 	// and Steps that pull in a sub-assembly's (or a slot's chosen) manual. A step
@@ -197,7 +200,7 @@ CREATE TABLE IF NOT EXISTS step_image (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_image_step ON step_image(step_id);
-`},
+`, nil},
 
 	// 004 embeds a KiCad InteractiveHtmlBom file as a step's own content: the
 	// board is stored (like an image) and served from /documents/{id}, to be
@@ -240,7 +243,7 @@ INSERT INTO manual_step_new (id, assembly_id, sort, item_type, title, body, chil
 DROP TABLE manual_step;
 ALTER TABLE manual_step_new RENAME TO manual_step;
 CREATE INDEX IF NOT EXISTS idx_step_assembly ON manual_step(assembly_id);
-`},
+`, nil},
 
 	// 005 gives MPN and manufacturer their own columns. They used to be tucked into
 	// the free-form attrs JSON by the Part-DB picker; attrs stays, read-only, for
@@ -252,7 +255,105 @@ UPDATE part SET
   mpn = COALESCE(json_extract(attrs, '$.mpn'), ''),
   manufacturer = COALESCE(json_extract(attrs, '$.manufacturer'), '')
 WHERE json_valid(attrs);
-`},
+`, nil},
+
+	// 006 lets a manual step list the assembly lines it needs ("you will need
+	// these for this step"). It points at the line, not a copy, so the quantity
+	// and name follow the assembly; removing the line removes the mention.
+	{"006_step_lines", `
+CREATE TABLE IF NOT EXISTS step_line (
+  step_id INTEGER NOT NULL REFERENCES manual_step(id) ON DELETE CASCADE,
+  line_id INTEGER NOT NULL REFERENCES assembly_line(id) ON DELETE CASCADE,
+  PRIMARY KEY (step_id, line_id)
+);
+`, nil},
+
+	// 007 lets a step need only some of a line ("2 of the 4 bolts"). NULL means
+	// the whole line, so existing picks are unchanged.
+	{"007_step_line_qty", `
+ALTER TABLE step_line ADD COLUMN qty REAL;
+`, nil},
+
+	// 008 gives a part a unit, so a quantity can be 40 cm of wire rather than
+	// 40 pieces. Quantities stay plain numbers; the unit only labels them.
+	{"008_part_unit", `
+ALTER TABLE part ADD COLUMN unit TEXT NOT NULL DEFAULT 'pcs';
+`, nil},
+
+	// 009 rotates a photo without touching the stored file: the original bytes
+	// stay as uploaded and the rotation (0/90/180/270) is applied when shown.
+	{"009_image_rotation", `
+ALTER TABLE step_image ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0;
+`, nil},
+
+	// 010 gives the iBOM import a way to recognise a part that is not its
+	// name: an alias maps the board's raw value + footprint to a part, so a
+	// renamed part is still found on re-import. value_key is value.Key (the
+	// parsed number, so "1k" and "1kΩ" are one key); the backfill needs that Go
+	// parser, hence Fn.
+	{"010_part_alias", `
+CREATE TABLE IF NOT EXISTS part_alias (
+  value_key TEXT NOT NULL,
+  footprint TEXT NOT NULL,
+  part_id   INTEGER NOT NULL REFERENCES part(id) ON DELETE CASCADE,
+  PRIMARY KEY (value_key, footprint)
+);
+CREATE INDEX IF NOT EXISTS idx_alias_part ON part_alias(part_id);
+`, backfillPartAliases},
+
+	// 011 stores the name template per part kind ("{prefix} {value}
+	// {package}"), so changing the naming scheme is an edit, not a release. A
+	// kind with no row uses the built-in default.
+	{"011_name_template", `
+CREATE TABLE IF NOT EXISTS name_template (
+  kind     TEXT PRIMARY KEY,
+  template TEXT NOT NULL
+);
+`, nil},
+
+	// 012 remembers which proposed name the user already answered for a part
+	// (accepted, edited or rejected), so a rejected proposal does not come back
+	// on every visit. A template change yields a new proposal, which is asked
+	// again.
+	{"012_name_decision", `
+CREATE TABLE IF NOT EXISTS name_decision (
+  part_id  INTEGER PRIMARY KEY REFERENCES part(id) ON DELETE CASCADE,
+  proposed TEXT NOT NULL
+);
+`, nil},
+
+	// 013 stores the naming fields the assistant read for a part (JSON of
+	// naming.Fields) and its one-line note on what it changed and why. When
+	// present they replace the rule-derived fields; the name still comes from
+	// the template, and still goes through review.
+	{"013_part_fields", `
+CREATE TABLE IF NOT EXISTS part_fields (
+  part_id INTEGER PRIMARY KEY REFERENCES part(id) ON DELETE CASCADE,
+  fields  TEXT NOT NULL,
+  note    TEXT NOT NULL DEFAULT ''
+);
+`, nil},
+	// which version of the assistant's instructions gave the answer; '' is
+	// "before versions were recorded", i.e. older than any current one
+	{"014_part_fields_prompt", `
+ALTER TABLE part_fields ADD COLUMN prompt TEXT NOT NULL DEFAULT '';
+`, nil},
+
+	// 015: naming values the user typed for a part (JSON object, placeholder
+	// name -> value). They outrank the assistant and the rules, and are the
+	// way to name a part when no assistant is configured.
+	{"015_part_fields_own", `
+ALTER TABLE part_fields ADD COLUMN own TEXT NOT NULL DEFAULT '{}';
+`, nil},
+
+	// 016: an agent builds assemblies as drafts the user reviews. A draft is
+	// an ordinary assembly with a flag; parts the agent created for it point
+	// at it, so discarding the draft can take them along and accepting it
+	// keeps them.
+	{"016_drafts", `
+ALTER TABLE assembly ADD COLUMN draft INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE part ADD COLUMN draft_assembly_id INTEGER REFERENCES assembly(id) ON DELETE SET NULL;
+`, nil},
 }
 
 // OpenDB opens (creating if needed) the SQLite database at path and applies any
@@ -291,7 +392,7 @@ func Migrate(db *sql.DB) error {
 		if n > 0 {
 			continue
 		}
-		if err := applyMigration(db, m.Stmt); err != nil {
+		if err := applyMigration(db, m.Stmt, m.Fn); err != nil {
 			return fmt.Errorf("migration %s: %w", m.Name, err)
 		}
 		if _, err := db.Exec(`INSERT INTO migrations (name) VALUES (?)`, m.Name); err != nil {
@@ -304,7 +405,7 @@ func Migrate(db *sql.DB) error {
 // applyMigration runs one step. Foreign keys are disabled for the duration
 // because a table rebuild drops and renames tables that other tables reference;
 // the pragma is a no-op inside a transaction, so it is set outside one.
-func applyMigration(db *sql.DB, stmt string) error {
+func applyMigration(db *sql.DB, stmt string, fn func(*sql.Tx) error) error {
 	if _, err := db.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
 		return err
 	}
@@ -317,6 +418,12 @@ func applyMigration(db *sql.DB, stmt string) error {
 	if _, err := tx.Exec(stmt); err != nil {
 		tx.Rollback()
 		return err
+	}
+	if fn != nil {
+		if err := fn(tx); err != nil {
+			tx.Rollback()
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err

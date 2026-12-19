@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 func (s *Server) gatherPage(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"regexp"
+
+	"github.com/cnf/mise/internal/mesh"
 )
 
 // ibomBlobRe matches the base64 LZString payload KiCad's InteractiveHtmlBom
@@ -29,6 +31,7 @@ type Step struct {
 	SlotName  string    `json:"slot_name"`
 	Images    []Image   `json:"images"`
 	Document  *Document `json:"document"` // document Steps: an embedded iBOM
+	Needs     []Need    `json:"needs"`    // assembly lines this step uses
 }
 
 // Document is an embedded asset attached to a step and shown on the manual
@@ -47,8 +50,21 @@ type Document struct {
 // IsModel reports whether the embedded asset is a 3D model (rendered with
 // model-viewer) rather than a markup document (rendered in an iframe).
 func (d *Document) IsModel() bool {
-	return d != nil && d.Mime == "model/gltf-binary"
+	return d != nil && (d.Mime == MimeGLB || d.IsMesh())
 }
+
+// IsMesh reports whether the stored file is an STL or 3MF, which the server
+// converts to glTF on the fly for the viewer. The original is what downloads.
+func (d *Document) IsMesh() bool {
+	return d != nil && (d.Mime == MimeSTL || d.Mime == Mime3MF)
+}
+
+// Mime types of stored model files.
+const (
+	MimeGLB = "model/gltf-binary"
+	MimeSTL = "model/stl"
+	Mime3MF = "model/3mf"
+)
 
 type Image struct {
 	ID       int64  `json:"id"`
@@ -58,6 +74,95 @@ type Image struct {
 	Mime     string `json:"mime"`
 	Caption  string `json:"caption"`
 	Size     int64  `json:"size"`
+	Rotation int    `json:"rotation"` // degrees clockwise, applied on display
+}
+
+// Need is an assembly line a step lists as required. Name and Qty come from the
+// line itself; a slot line is resolved to the chosen option when the manual is
+// read (see bom.Manual).
+type Need struct {
+	LineID   int64
+	ItemType string
+	SlotID   *int64
+	Name     string
+	Qty      float64 // how many this step uses
+	LineQty  float64 // how many the line has in total
+	Unit     string  // what the quantity counts (pcs, cm, ...)
+}
+
+func stepNeeds(db *sql.DB, stepID int64) ([]Need, error) {
+	rows, err := db.Query(`
+		SELECT l.id,l.item_type,l.slot_id,l.qty,sl.qty,
+		       COALESCE(p.name,''), COALESCE(c.name,''), COALESCE(v.name,''), COALESCE(p.unit,'pcs')
+		FROM step_line sl
+		JOIN assembly_line l     ON l.id = sl.line_id
+		LEFT JOIN part p         ON p.id = l.part_id
+		LEFT JOIN assembly c     ON c.id = l.child_assembly_id
+		LEFT JOIN variant_slot v ON v.id = l.slot_id
+		WHERE sl.step_id = ? ORDER BY l.sort, l.id`, stepID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Need
+	for rows.Next() {
+		var n Need
+		var pn, cn, vn string
+		var part sql.NullFloat64
+		if err := rows.Scan(&n.LineID, &n.ItemType, &n.SlotID, &n.LineQty, &part, &pn, &cn, &vn, &n.Unit); err != nil {
+			return nil, err
+		}
+		n.Qty = n.LineQty
+		if part.Valid {
+			n.Qty = part.Float64
+		}
+		switch n.ItemType {
+		case "part":
+			n.Name = pn
+		case "assembly":
+			n.Name = cn
+		default:
+			n.Name = vn
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// AddStepNeed marks a line of the step's own assembly as needed by the step.
+// A line from another assembly is refused, so a step cannot list parts that
+// are not in its BOM. Adding twice is a no-op.
+//
+// qty is how many the step uses; nil means all of the line. Adding a line again
+// updates its quantity. More than the line holds is refused.
+func AddStepNeed(db *sql.DB, stepID, lineID int64, qty *float64) error {
+	if qty != nil && *qty <= 0 {
+		return fmt.Errorf("quantity must be above zero")
+	}
+	if qty != nil {
+		var have float64
+		var kind string
+		if err := db.QueryRow(`SELECT qty,item_type FROM assembly_line WHERE id=?`, lineID).Scan(&have, &kind); err == nil &&
+			kind != "slot" && *qty > have {
+			return fmt.Errorf("the assembly only has %g of that line", have)
+		}
+	}
+	res, err := db.Exec(`INSERT INTO step_line (step_id,line_id,qty)
+		SELECT s.id, l.id, ? FROM manual_step s JOIN assembly_line l ON l.assembly_id = s.assembly_id
+		WHERE s.id=? AND l.id=?
+		ON CONFLICT(step_id,line_id) DO UPDATE SET qty=excluded.qty`, qty, stepID, lineID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("that line is not part of this step's assembly")
+	}
+	return nil
+}
+
+func RemoveStepNeed(db *sql.DB, stepID, lineID int64) error {
+	_, err := db.Exec(`DELETE FROM step_line WHERE step_id=? AND line_id=?`, stepID, lineID)
+	return err
 }
 
 func Steps(db *sql.DB, assemblyID int64) ([]Step, error) {
@@ -92,6 +197,9 @@ func Steps(db *sql.DB, assemblyID int64) ([]Step, error) {
 			return nil, err
 		}
 		out[i].Images = imgs
+		if out[i].Needs, err = stepNeeds(db, out[i].ID); err != nil {
+			return nil, err
+		}
 		if out[i].ItemType == "document" {
 			doc, err := StepDocument(db, out[i].ID)
 			if err != nil {
@@ -122,6 +230,9 @@ func GetStep(db *sql.DB, id int64) (*Step, error) {
 	}
 	st.Images, err = stepImages(db, id)
 	if err != nil {
+		return nil, err
+	}
+	if st.Needs, err = stepNeeds(db, id); err != nil {
 		return nil, err
 	}
 	if st.ItemType == "document" {
@@ -226,7 +337,7 @@ func AddImage(db *sql.DB, stepID int64, filename, mime string, data []byte, capt
 }
 
 func stepImages(db *sql.DB, stepID int64) ([]Image, error) {
-	rows, err := db.Query(`SELECT id,step_id,sort,filename,mime,caption,size FROM step_image WHERE step_id=? ORDER BY sort, id`, stepID)
+	rows, err := db.Query(`SELECT id,step_id,sort,filename,mime,caption,size,rotation FROM step_image WHERE step_id=? ORDER BY sort, id`, stepID)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +345,7 @@ func stepImages(db *sql.DB, stepID int64) ([]Image, error) {
 	var out []Image
 	for rows.Next() {
 		var im Image
-		if err := rows.Scan(&im.ID, &im.StepID, &im.Sort, &im.Filename, &im.Mime, &im.Caption, &im.Size); err != nil {
+		if err := rows.Scan(&im.ID, &im.StepID, &im.Sort, &im.Filename, &im.Mime, &im.Caption, &im.Size, &im.Rotation); err != nil {
 			return nil, err
 		}
 		out = append(out, im)
@@ -274,7 +385,20 @@ func SniffDocument(data []byte) (mime string, ok bool) {
 	if len(data) >= 12 && string(data[0:4]) == "glTF" {
 		ver := uint32(data[4]) | uint32(data[5])<<8 | uint32(data[6])<<16 | uint32(data[7])<<24
 		if ver == 2 {
-			return "model/gltf-binary", true
+			return MimeGLB, true
+		}
+	}
+	// 3MF is a zip, STL is either layout; both must also convert cleanly, so a
+	// file we cannot show is refused here instead of failing in the browser.
+	if mesh.IsThreeMF(data) {
+		if _, err := mesh.ThreeMFToGLB(data); err == nil {
+			return Mime3MF, true
+		}
+		return "", false
+	}
+	if mesh.IsBinarySTL(data) || mesh.IsASCIISTL(data) {
+		if _, err := mesh.STLToGLB(data); err == nil {
+			return MimeSTL, true
 		}
 	}
 	return "", false
@@ -292,7 +416,7 @@ func AddDocument(db *sql.DB, stepID int64, filename string, data []byte) (int64,
 	}
 	mime, ok := SniffDocument(data)
 	if !ok {
-		return 0, fmt.Errorf("unrecognised file: expected an InteractiveHtmlBom export or a glTF binary model")
+		return 0, fmt.Errorf("unrecognised file: expected an InteractiveHtmlBom export or a glTF (.glb), STL or 3MF model")
 	}
 	if _, err := db.Exec(`DELETE FROM document WHERE step_id=?`, stepID); err != nil {
 		return 0, err
@@ -331,4 +455,35 @@ func DocumentBytes(db *sql.DB, id int64) ([]byte, string, error) {
 func DeleteDocument(db *sql.DB, id int64) error {
 	_, err := db.Exec(`DELETE FROM document WHERE id=?`, id)
 	return err
+}
+
+// DocumentByID returns a document's metadata (no bytes), or nil.
+func DocumentByID(db *sql.DB, id int64) (*Document, error) {
+	var d Document
+	err := db.QueryRow(`SELECT id,step_id,filename,mime,size FROM document WHERE id=?`, id).
+		Scan(&d.ID, &d.StepID, &d.Filename, &d.Mime, &d.Size)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// RotateImage turns an image a quarter turn: dir > 0 clockwise, otherwise
+// counter-clockwise. The stored bytes are never changed.
+func RotateImage(db *sql.DB, id int64, dir int) error {
+	d := 90
+	if dir <= 0 {
+		d = 270
+	}
+	res, err := db.Exec(`UPDATE step_image SET rotation = (rotation + ?) % 360 WHERE id=?`, d, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("image %d not found", id)
+	}
+	return nil
 }

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/store"
 )
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
@@ -31,12 +31,12 @@ func (s *Server) parts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	s.render(w, "parts.html", map[string]any{"Parts": parts, "Q": q, "Kinds": partKinds})
+	s.render(w, "parts.html", map[string]any{"Parts": parts, "Q": q, "Kinds": s.kinds()})
 }
 
 func (s *Server) partNew(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		s.render(w, "part_edit.html", map[string]any{"Part": &store.Part{Currency: "EUR", Kind: "other", Attrs: "{}"}, "Kinds": partKinds})
+		s.render(w, "part_edit.html", map[string]any{"Part": &store.Part{Currency: "EUR", Kind: "other", Attrs: "{}"}, "Kinds": s.kinds()})
 		return
 	}
 	s.savePart(w, r, &store.Part{})
@@ -48,7 +48,7 @@ func (s *Server) savePart(w http.ResponseWriter, r *http.Request, p *store.Part)
 		return
 	}
 	p.Name = strings.TrimSpace(r.FormValue("name"))
-	p.Kind = orDefault(r.FormValue("kind"), "other")
+	p.Kind = normKind(r.FormValue("kind"))
 	p.Description = r.FormValue("description")
 	p.Currency = orDefault(r.FormValue("currency"), "EUR")
 	p.VendorURL = r.FormValue("vendor_url")
@@ -56,6 +56,7 @@ func (s *Server) savePart(w http.ResponseWriter, r *http.Request, p *store.Part)
 	p.MPN = strings.TrimSpace(r.FormValue("mpn"))
 	p.Manufacturer = strings.TrimSpace(r.FormValue("manufacturer"))
 	p.Notes = r.FormValue("notes")
+	p.Unit = strings.TrimSpace(r.FormValue("unit"))
 	p.UnitPrice = parseOptFloat(r.FormValue("unit_price"))
 	p.PartDBID = parseOptInt(r.FormValue("partdb_id"))
 	if p.Name == "" {
@@ -88,7 +89,15 @@ func (s *Server) partByID(w http.ResponseWriter, r *http.Request) {
 			s.savePart(w, r, p)
 			return
 		}
-		s.render(w, "part_edit.html", map[string]any{"Part": p, "Kinds": partKinds})
+		s.render(w, "part_edit.html", map[string]any{"Part": p, "Kinds": s.kinds()})
+		return
+	}
+	if r.Method == http.MethodPost && r.FormValue("_action") == "own_fields" {
+		if err := s.saveOwnFields(id, r); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		http.Redirect(w, r, "/parts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 		return
 	}
 	if r.Method == http.MethodPost && r.FormValue("_action") == "delete" {
@@ -99,5 +108,10 @@ func (s *Server) partByID(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/parts", http.StatusSeeOther)
 		return
 	}
-	s.render(w, "part_view.html", map[string]any{"Part": p, "Kinds": partKinds})
+	nf, err := s.partNaming(p)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	s.render(w, "part_view.html", map[string]any{"Part": p, "Kinds": s.kinds(), "Naming": nf})
 }

@@ -11,6 +11,8 @@ type Assembly struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	ProjectID   *int64 `json:"project_id"`
+	// Draft: built by an agent and not yet accepted by the user.
+	Draft bool `json:"draft"`
 }
 
 type Line struct {
@@ -34,6 +36,7 @@ type Line struct {
 	PartKind  string   `json:"part_kind"`
 	PartDBID  *int64   `json:"partdb_id"`
 	VendorURL string   `json:"vendor_url"`
+	PartUnit  string   `json:"part_unit"`
 
 	Options []Option `json:"options"`
 }
@@ -63,6 +66,7 @@ type Option struct {
 	Sort            int     `json:"sort"`
 
 	PartName  string `json:"part_name"`
+	PartUnit  string `json:"part_unit"`
 	ChildName string `json:"child_name"`
 }
 
@@ -76,7 +80,7 @@ func (o Option) TargetName() string {
 // ---------- assemblies ----------
 
 func ListAssemblies(db *sql.DB) ([]Assembly, error) {
-	rows, err := db.Query(`SELECT id,name,description,project_id FROM assembly ORDER BY name COLLATE NOCASE`)
+	rows, err := db.Query(`SELECT id,name,description,project_id,draft FROM assembly ORDER BY name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +88,7 @@ func ListAssemblies(db *sql.DB) ([]Assembly, error) {
 	var out []Assembly
 	for rows.Next() {
 		var a Assembly
-		if err := rows.Scan(&a.ID, &a.Name, &a.Description, &a.ProjectID); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Description, &a.ProjectID, &a.Draft); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -93,9 +97,9 @@ func ListAssemblies(db *sql.DB) ([]Assembly, error) {
 }
 
 func GetAssembly(db *sql.DB, id int64) (*Assembly, error) {
-	row := db.QueryRow(`SELECT id,name,description,project_id FROM assembly WHERE id=?`, id)
+	row := db.QueryRow(`SELECT id,name,description,project_id,draft FROM assembly WHERE id=?`, id)
 	var a Assembly
-	err := row.Scan(&a.ID, &a.Name, &a.Description, &a.ProjectID)
+	err := row.Scan(&a.ID, &a.Name, &a.Description, &a.ProjectID, &a.Draft)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -107,7 +111,7 @@ func GetAssembly(db *sql.DB, id int64) (*Assembly, error) {
 
 func UpsertAssembly(db *sql.DB, a *Assembly) (int64, error) {
 	if a.ID == 0 {
-		res, err := db.Exec(`INSERT INTO assembly (name,description,project_id) VALUES (?,?,?)`, a.Name, a.Description, a.ProjectID)
+		res, err := db.Exec(`INSERT INTO assembly (name,description,project_id,draft) VALUES (?,?,?,?)`, a.Name, a.Description, a.ProjectID, a.Draft)
 		if err != nil {
 			return 0, err
 		}
@@ -146,7 +150,7 @@ func Lines(db *sql.DB, assemblyID int64) ([]Line, error) {
 	rows, err := db.Query(`
 		SELECT l.id,l.assembly_id,l.sort,l.item_type,l.part_id,l.child_assembly_id,l.slot_id,l.qty,l.dnp,l.notes,
 		       COALESCE(p.name,''), COALESCE(c.name,''), COALESCE(s.name,''),
-		       p.unit_price, COALESCE(p.currency,'EUR'), COALESCE(p.kind,''), p.partdb_id, COALESCE(p.vendor_url,'')
+		       p.unit_price, COALESCE(p.currency,'EUR'), COALESCE(p.kind,''), p.partdb_id, COALESCE(p.vendor_url,''), COALESCE(p.unit,'pcs')
 		FROM assembly_line l
 		LEFT JOIN part p         ON p.id = l.part_id
 		LEFT JOIN assembly c     ON c.id = l.child_assembly_id
@@ -162,7 +166,7 @@ func Lines(db *sql.DB, assemblyID int64) ([]Line, error) {
 		var l Line
 		if err := rows.Scan(&l.ID, &l.AssemblyID, &l.Sort, &l.ItemType, &l.PartID, &l.ChildAssemblyID,
 			&l.SlotID, &l.Qty, &l.DNP, &l.Notes, &l.PartName, &l.ChildName, &l.SlotName,
-			&l.UnitPrice, &l.Currency, &l.PartKind, &l.PartDBID, &l.VendorURL); err != nil {
+			&l.UnitPrice, &l.Currency, &l.PartKind, &l.PartDBID, &l.VendorURL, &l.PartUnit); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -180,6 +184,17 @@ func Lines(db *sql.DB, assemblyID int64) ([]Line, error) {
 		}
 	}
 	return out, nil
+}
+
+// Name is the line's display name: the part, sub-assembly or slot it stands for.
+func (l Line) Name() string {
+	switch l.ItemType {
+	case "part":
+		return l.PartName
+	case "assembly":
+		return l.ChildName
+	}
+	return l.SlotName
 }
 
 func AddLine(db *sql.DB, l *Line) (int64, error) {
@@ -274,7 +289,7 @@ func DeleteSlot(db *sql.DB, id int64) error {
 func OptionsForSlot(db *sql.DB, slotID int64) ([]Option, error) {
 	rows, err := db.Query(`
 		SELECT o.id,o.slot_id,o.label,o.target_type,o.part_id,o.child_assembly_id,o.qty,o.notes,o.is_default,o.sort,
-		       COALESCE(p.name,''), COALESCE(c.name,'')
+		       COALESCE(p.name,''), COALESCE(p.unit,'pcs'), COALESCE(c.name,'')
 		FROM variant_option o
 		LEFT JOIN part p     ON p.id = o.part_id
 		LEFT JOIN assembly c ON c.id = o.child_assembly_id
@@ -288,7 +303,7 @@ func OptionsForSlot(db *sql.DB, slotID int64) ([]Option, error) {
 	for rows.Next() {
 		var o Option
 		if err := rows.Scan(&o.ID, &o.SlotID, &o.Label, &o.TargetType, &o.PartID, &o.ChildAssemblyID,
-			&o.Qty, &o.Notes, &o.IsDefault, &o.Sort, &o.PartName, &o.ChildName); err != nil {
+			&o.Qty, &o.Notes, &o.IsDefault, &o.Sort, &o.PartName, &o.PartUnit, &o.ChildName); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -299,14 +314,14 @@ func OptionsForSlot(db *sql.DB, slotID int64) ([]Option, error) {
 func getOption(db *sql.DB, id int64) (*Option, error) {
 	row := db.QueryRow(`
 		SELECT o.id,o.slot_id,o.label,o.target_type,o.part_id,o.child_assembly_id,o.qty,o.notes,o.is_default,o.sort,
-		       COALESCE(p.name,''), COALESCE(c.name,'')
+		       COALESCE(p.name,''), COALESCE(p.unit,'pcs'), COALESCE(c.name,'')
 		FROM variant_option o
 		LEFT JOIN part p     ON p.id = o.part_id
 		LEFT JOIN assembly c ON c.id = o.child_assembly_id
 		WHERE o.id = ?`, id)
 	var o Option
 	err := row.Scan(&o.ID, &o.SlotID, &o.Label, &o.TargetType, &o.PartID, &o.ChildAssemblyID,
-		&o.Qty, &o.Notes, &o.IsDefault, &o.Sort, &o.PartName, &o.ChildName)
+		&o.Qty, &o.Notes, &o.IsDefault, &o.Sort, &o.PartName, &o.PartUnit, &o.ChildName)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

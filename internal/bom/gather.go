@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/store"
 )
 
 // ---------- Gather (the flatten) ----------
@@ -20,6 +20,7 @@ type GatheredPart struct {
 	Currency  string   `json:"currency"`
 	VendorURL string   `json:"vendor_url"`
 	PartDBID  *int64   `json:"partdb_id"`
+	Unit      string   `json:"unit"`
 }
 
 type GatherGroup struct {
@@ -79,13 +80,13 @@ func Gather(db *sql.DB, rootID int64, sel store.Selection) (*GatherResult, error
 	slotSeen := map[int64]bool{}
 	order := 0
 
-	addPart := func(g *acc, partID int64, name, kind string, price *float64, currency, vendor string, pdbid *int64, q float64) {
+	addPart := func(g *acc, partID int64, name, kind string, price *float64, currency, vendor string, pdbid *int64, unit string, q float64) {
 		if g.parts[partID] == nil {
-			g.parts[partID] = &GatheredPart{PartID: partID, Name: name, Kind: kind, UnitPrice: price, Currency: currency, VendorURL: vendor, PartDBID: pdbid}
+			g.parts[partID] = &GatheredPart{PartID: partID, Name: name, Kind: kind, UnitPrice: price, Currency: currency, VendorURL: vendor, PartDBID: pdbid, Unit: unit}
 		}
 		g.parts[partID].Qty += q
 		if totals[partID] == nil {
-			totals[partID] = &GatheredPart{PartID: partID, Name: name, Kind: kind, UnitPrice: price, Currency: currency, VendorURL: vendor, PartDBID: pdbid}
+			totals[partID] = &GatheredPart{PartID: partID, Name: name, Kind: kind, UnitPrice: price, Currency: currency, VendorURL: vendor, PartDBID: pdbid, Unit: unit}
 		}
 		totals[partID].Qty += q
 	}
@@ -129,7 +130,7 @@ func Gather(db *sql.DB, rootID int64, sel store.Selection) (*GatherResult, error
 				if l.PartID == nil {
 					continue
 				}
-				addPart(g, *l.PartID, l.PartName, l.PartKind, l.UnitPrice, l.Currency, l.VendorURL, l.PartDBID, l.Qty*mult)
+				addPart(g, *l.PartID, l.PartName, l.PartKind, l.UnitPrice, l.Currency, l.VendorURL, l.PartDBID, l.PartUnit, l.Qty*mult)
 			case "assembly":
 				if l.ChildAssemblyID == nil {
 					continue
@@ -159,7 +160,7 @@ func Gather(db *sql.DB, rootID int64, sel store.Selection) (*GatherResult, error
 				case "part":
 					if opt.PartID != nil {
 						if p, err := store.GetPart(db, *opt.PartID); err == nil && p != nil {
-							addPart(g, p.ID, p.Name, p.Kind, p.UnitPrice, p.Currency, p.VendorURL, p.PartDBID, q)
+							addPart(g, p.ID, p.Name, p.Kind, p.UnitPrice, p.Currency, p.VendorURL, p.PartDBID, p.Unit, q)
 						}
 					}
 				case "assembly":

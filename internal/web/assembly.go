@@ -1,12 +1,14 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // ---------- assemblies ----------
@@ -114,9 +116,30 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var opErr error
+		var msg string
 		switch r.FormValue("_action") {
 		case "add_part":
 			pid := parseOptInt(r.FormValue("part_id"))
+			if name := strings.TrimSpace(r.FormValue("new_part_name")); pid == nil && name != "" {
+				// The search found nothing, so make the part here. An existing
+				// part of the same name is reused rather than duplicated.
+				existing, _ := store.ListParts(s.db, name)
+				for _, p := range existing {
+					if strings.EqualFold(p.Name, name) {
+						pid = &p.ID
+						break
+					}
+				}
+				if pid == nil {
+					kind := normKind(r.FormValue("new_part_kind"))
+					nid, e := store.UpsertPart(s.db, &store.Part{Name: name, Kind: kind, Currency: "EUR", Attrs: "{}", Unit: strings.TrimSpace(r.FormValue("new_part_unit"))})
+					if e != nil {
+						http.Error(w, e.Error(), 500)
+						return
+					}
+					pid = &nid
+				}
+			}
 			if pid == nil {
 				http.Error(w, "part required", 400)
 				return
@@ -156,6 +179,29 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 			}
 			http.Redirect(w, r, "/assemblies", http.StatusSeeOther)
 			return
+		case "accept_draft":
+			var accepted []int64
+			accepted, opErr = store.AcceptDraft(s.db, id)
+			if opErr == nil && len(accepted) > 1 {
+				msg = fmt.Sprintf("accepted %d assemblies (this one and the drafts below it)", len(accepted))
+			}
+		case "discard_draft":
+			if _, opErr = store.DiscardDraft(s.db, id); opErr != nil {
+				http.Error(w, opErr.Error(), 409)
+				return
+			}
+			http.Redirect(w, r, "/assemblies", http.StatusSeeOther)
+			return
+		case "delete_draft_part":
+			pid := parseOptInt(r.FormValue("part_id"))
+			if pid == nil {
+				http.Error(w, "part_id required", 400)
+				return
+			}
+			if opErr = store.DeleteDraftPart(s.db, *pid); opErr != nil {
+				http.Error(w, opErr.Error(), 409)
+				return
+			}
 		}
 		if opErr != nil {
 			http.Error(w, opErr.Error(), 500)
@@ -163,9 +209,14 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 		}
 		// Mutations return to the mode you were in, so editing does not bounce
 		// you out into read mode mid-task.
+		// The forms post to the bare URL, so the mode rides in _back (?edit=1),
+		// not in this request's query string.
 		target := "/assemblies/" + strconv.FormatInt(id, 10)
-		if edit {
+		if edit || strings.HasSuffix(r.FormValue("_back"), "?edit=1") {
 			target += "?edit=1"
+		}
+		if msg != "" {
+			target += "?msg=" + url.QueryEscape(msg)
 		}
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
@@ -196,7 +247,12 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 	if g != nil {
 		lineCount = len(g.Total)
 		for _, t := range g.Total {
-			compCount += int(t.Qty)
+			// a part sold by length or weight is one component, not 80 of them
+			if isPieces(t.Unit) {
+				compCount += int(t.Qty)
+			} else {
+				compCount++
+			}
 		}
 		for cur, sum := range g.TotalCost {
 			cost = strconv.FormatFloat(sum, 'f', 2, 64) + " " + cur
@@ -210,9 +266,35 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 	if ss, err := store.Steps(s.db, id); err == nil {
 		stepCount = len(ss)
 	}
+	// A draft lists the parts the agent created for it, so the user can see
+	// what is new to the library before accepting.
+	var newParts int
+	type draftRef struct {
+		ID   int64
+		Name string
+	}
+	var draftTree []draftRef
+	var unused []store.DraftPartLine
+	if a.Draft {
+		ids, _ := store.DraftPartIDs(s.db, id)
+		newParts = len(ids)
+		// accepting or discarding moves the whole draft tree, so say so
+		if t, err := store.DraftTree(s.db, id); err == nil && len(t) > 1 {
+			for _, cid := range t[1:] {
+				if ca, err := store.GetAssembly(s.db, cid); err == nil && ca != nil {
+					draftTree = append(draftTree, draftRef{cid, ca.Name})
+				}
+			}
+		}
+		// agent parts nothing uses: accepting would quietly make them library
+		// parts, so they are listed with a delete button
+		if t, err := store.DraftTree(s.db, id); err == nil {
+			unused, _ = store.OrphanDraftParts(s.db, t)
+		}
+	}
 	s.render(w, "assembly_view.html", map[string]any{
 		"Assembly": a, "Lines": ls, "Parts": parts, "All": all,
-		"Back": "/assemblies/" + strconv.FormatInt(id, 10),
+		"Back": "/assemblies/" + strconv.FormatInt(id, 10), "Kinds": s.kinds(),
 		"Edit": edit,
 		// the import redirect reports what happened, so the page says it rather
 		// than leaving you to infer it
@@ -221,7 +303,9 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 		"HasDocument": hasDoc,
 		// summary strip
 		"LineCount": lineCount, "CompCount": compCount, "SlotCount": len(slots),
-		"Cost": cost, "StepCount": stepCount,
+		"Cost": cost, "StepCount": stepCount, "NewParts": newParts,
+		"DraftTree": draftTree, "Unused": unused,
+		"Msg": r.URL.Query().Get("msg"),
 	})
 }
 

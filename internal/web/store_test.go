@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/cnf/mise/internal/bom"
-	"example.com/cnf/mise/internal/ibom"
-	"example.com/cnf/mise/internal/store"
+	"github.com/cnf/mise/internal/bom"
+	"github.com/cnf/mise/internal/ibom"
+	"github.com/cnf/mise/internal/store"
 )
 
 // TestGatherRollup checks the flatten: quantity multiplication through
