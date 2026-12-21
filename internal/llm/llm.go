@@ -1,5 +1,5 @@
 // Package llm is a minimal client for an OpenAI-compatible chat endpoint
-// (Arbiter, llama.cpp, vLLM, OpenAI itself). It asks for JSON matching a
+// (llama.cpp, vLLM, OpenAI itself). It asks for JSON matching a
 // schema and returns the raw JSON text; callers decode it.
 package llm
 
@@ -43,7 +43,7 @@ func New(url, model, key string) *Client {
 // the endpoint is asked to constrain to schema (a JSON Schema object). Code
 // fences some models wrap around JSON are stripped.
 //
-// The reply is streamed: gateways (Arbiter among them) cap how long they wait
+// The reply is streamed: some gateways cap how long they wait
 // for a whole non-streamed body, and a batch of parts takes longer than that.
 // A streamed reply keeps tokens flowing, so only the client timeout applies.
 func (c *Client) JSON(ctx context.Context, system, user, schemaName string, schema any) (string, error) {

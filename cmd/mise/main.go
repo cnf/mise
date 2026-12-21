@@ -16,7 +16,7 @@ import (
 
 func main() {
 	var (
-		addr   = flag.String("addr", ":8080", "listen address")
+		addr   = flag.String("addr", ":8055", "listen address")
 		dbPath = flag.String("db", xdg.DBPath(), "path to sqlite database")
 		llmURL = flag.String("llm-url", os.Getenv("MISE_LLM_URL"), "OpenAI-compatible API base for the naming assistant, e.g. http://host:port/v1 (off when empty)")
 		llmMod = flag.String("llm-model", os.Getenv("MISE_LLM_MODEL"), "model name for the naming assistant")

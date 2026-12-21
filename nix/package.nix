@@ -33,7 +33,7 @@ buildGoModule {
     Description=mise BOM and assembly-manual tool
 
     [Service]
-    ExecStart=$out/bin/mise -addr 127.0.0.1:8080
+    ExecStart=$out/bin/mise -addr 127.0.0.1:8055
     EnvironmentFile=-%E/mise/env
     Restart=on-failure
     RestartSec=5

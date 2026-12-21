@@ -29,8 +29,8 @@ in
 
     address = lib.mkOption {
       type = lib.types.str;
-      default = "127.0.0.1:8080";
-      example = ":8080";
+      default = "127.0.0.1:8055";
+      example = ":8055";
       description = "Listen address passed as `-addr`.";
     };
 
@@ -60,7 +60,7 @@ in
       url = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
-        example = "http://127.0.0.1:8080/v1";
+        example = "http://127.0.0.1:8000/v1";
         description = "OpenAI-compatible API base for the naming assistant (`MISE_LLM_URL`). Off when null.";
       };
 
