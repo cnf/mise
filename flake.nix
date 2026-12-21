@@ -21,6 +21,8 @@
       homeManagerModules.default = import ./nix/hm-module.nix self;
       homeModules.default = self.homeManagerModules.default;
 
+      nixosModules.default = import ./nix/nixos-module.nix self;
+
       apps = forAll (pkgs: rec {
         mise = { type = "app"; program = "${self.packages.${pkgs.system}.mise}/bin/mise"; };
         default = mise;

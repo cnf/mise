@@ -76,13 +76,16 @@ keeps its rows through the upgrade.
 With Nix (flake):
 
 ```sh
-nix run .            # build and serve on :8080
+nix run .            # build and serve on :8055
 nix build .          # ./result/bin/mise
 nix develop          # dev shell: go, gotools, sqlite, git
 ```
 
 Or through devenv (`devenv shell --no-tui -- bash -c 'go run ./cmd/mise'`). Then
-open <http://localhost:8080>.
+open <http://localhost:8055>.
+
+To run mise as a NixOS system service, a Home Manager user service or a plain
+systemd unit, see [nix/README.md](nix/README.md).
 
 Files follow the XDG Base Directory spec:
 
@@ -91,7 +94,7 @@ Files follow the XDG Base Directory spec:
 | database | `$XDG_DATA_HOME/mise/mise.db` (`~/.local/share/mise/mise.db`) | `-db` |
 | Part-DB key | `$XDG_CONFIG_HOME/mise/partdb_apikey` (`~/.config/mise/partdb_apikey`) | `PARTDB_APIKEY_FILE` |
 
-The data directory is created on first run. Flags: `-addr` (default `:8080`), `-db`.
+The data directory is created on first run. Flags: `-addr` (default `:8055`), `-db`.
 
 The flake's source is an allow-list (`go.mod`, `go.sum`, `cmd/`, `internal/`), so a
 stray database or the key can never be copied into the Nix store. After changing
