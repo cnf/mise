@@ -46,8 +46,19 @@ satisfy the `go` directive in `go.mod`.
 }
 ```
 
-- The service runs as a systemd `DynamicUser`. Its data lives in
+- By default the service runs as a systemd `DynamicUser`. Its data lives in
   `/var/lib/mise`, and the database defaults to `/var/lib/mise/mise.db`.
+- To keep the data elsewhere (e.g. a ZFS dataset), set `dataDir`:
+
+  ```nix
+  services.mise.dataDir = "/tank/mise";
+  ```
+
+  The service then runs as a fixed `mise` system user. tmpfiles creates the
+  directory (owner `mise:mise`, mode 0750), and the unit waits for its mount
+  (`RequiresMountsFor`). The database defaults to `<dataDir>/mise.db`; it must
+  stay inside `dataDir`. Moving an existing database there: stop the service,
+  copy `mise.db` (and any `-wal`/`-shm` files), `chown mise:mise` them, start.
 - systemd's `LoadCredential` passes `apiKeyFile` to the service, so the file can
   stay readable by root only. Without it, Part-DB sync fails: the service has no
   home directory to fall back to.
@@ -101,7 +112,8 @@ Both modules share these options under `services.mise`:
 | `package` | this flake's build | |
 | `address` | `127.0.0.1:8055` | `-addr` |
 | `basePath` | null (served at the root) | `MISE_BASE` (`-base`) |
-| `database` | NixOS: `/var/lib/mise/mise.db`; HM: null (XDG default) | `-db` |
+| `dataDir` (NixOS only) | `/var/lib/mise` (dynamic user) | working dir; any other path → fixed `mise` user |
+| `database` | NixOS: `<dataDir>/mise.db`; HM: null (XDG default) | `-db` |
 | `partdb.baseUrl` | null (built-in default) | `PARTDB_BASE_URL` |
 | `partdb.apiKeyFile` | null | `PARTDB_APIKEY_FILE` (NixOS: via `LoadCredential`) |
 | `llm.url` | null (assistant off) | `MISE_LLM_URL` |

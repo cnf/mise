@@ -9,6 +9,9 @@ self:
 let
   cfg = config.services.mise;
 
+  defaultDataDir = "/var/lib/mise";
+  dynamic = cfg.dataDir == defaultDataDir;
+
   env = lib.filterAttrs (_: v: v != null) {
     PARTDB_BASE_URL = cfg.partdb.baseUrl;
     # LoadCredential below copies the key into the unit's credentials dir,
@@ -37,6 +40,18 @@ in
       description = "Listen address passed as `-addr`.";
     };
 
+    dataDir = lib.mkOption {
+      type = lib.types.str;
+      default = defaultDataDir;
+      example = "/tank/mise";
+      description = ''
+        Directory mise keeps its data in. At the default the service runs as a
+        systemd dynamic user with `StateDirectory`. Anywhere else it runs as a
+        fixed `mise` system user, the directory is created (and owned) by
+        tmpfiles, and the unit waits for its mount (e.g. a ZFS dataset).
+      '';
+    };
+
     basePath = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -46,8 +61,9 @@ in
 
     database = lib.mkOption {
       type = lib.types.str;
-      default = "/var/lib/mise/mise.db";
-      description = "SQLite database passed as `-db`. The service runs as a dynamic user that can only write under `/var/lib/mise`.";
+      default = "${cfg.dataDir}/mise.db";
+      defaultText = lib.literalExpression ''"''${config.services.mise.dataDir}/mise.db"'';
+      description = "SQLite database passed as `-db`. Must be inside `dataDir`, the only place the service can write.";
     };
 
     partdb = {
@@ -96,11 +112,23 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    users = lib.mkIf (!dynamic) {
+      users.mise = {
+        isSystemUser = true;
+        group = "mise";
+        home = cfg.dataDir;
+      };
+      groups.mise = { };
+    };
+
+    systemd.tmpfiles.rules = lib.mkIf (!dynamic) [ "d ${cfg.dataDir} 0750 mise mise - -" ];
+
     systemd.services.mise = {
       description = "mise BOM and assembly-manual tool";
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
+      unitConfig.RequiresMountsFor = lib.mkIf (!dynamic) [ cfg.dataDir ];
 
       environment = env;
 
@@ -115,9 +143,11 @@ in
           ]
           ++ cfg.extraArgs
         );
-        DynamicUser = true;
-        StateDirectory = "mise";
-        WorkingDirectory = "/var/lib/mise";
+        DynamicUser = dynamic;
+        StateDirectory = lib.mkIf dynamic "mise";
+        User = lib.mkIf (!dynamic) "mise";
+        Group = lib.mkIf (!dynamic) "mise";
+        WorkingDirectory = cfg.dataDir;
         LoadCredential = lib.mkIf (cfg.partdb.apiKeyFile != null) [
           "partdb_apikey:${cfg.partdb.apiKeyFile}"
         ];
