@@ -33,6 +33,28 @@ type Server struct {
 	// suggested holds the assistant's last template proposal per kind until
 	// the user saves a template for it; it is never saved by itself.
 	suggested suggestedTemplates
+	// base is the URL prefix the app is mounted under behind a reverse proxy
+	// ("/mise"), or "" at the root. Handlers and templates work in app paths
+	// ("/parts"); the prefix is added only where a URL leaves the app.
+	base string
+}
+
+// SetBase mounts the app under prefix (e.g. "/mise"); "" or "/" is the root.
+func (s *Server) SetBase(prefix string) {
+	prefix = strings.TrimRight(strings.TrimSpace(prefix), "/")
+	if prefix != "" && !strings.HasPrefix(prefix, "/") {
+		prefix = "/" + prefix
+	}
+	s.base = prefix
+	s.tmpl.Funcs(template.FuncMap{"base": func() string { return prefix }})
+}
+
+// redirect sends the browser to an app path, under the mount prefix.
+func (s *Server) redirect(w http.ResponseWriter, r *http.Request, target string, code int) {
+	if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") {
+		target = s.base + target
+	}
+	http.Redirect(w, r, target, code)
 }
 
 // SetAssistant enables the LLM assistant; nil disables it.
@@ -57,6 +79,7 @@ func New(db *sql.DB) (*Server, error) {
 // funcMap is the one template FuncMap; tests parse with it too.
 func funcMap() template.FuncMap {
 	return template.FuncMap{
+		"base":       func() string { return "" }, // replaced by SetBase
 		"trimNum":    TrimNum,
 		"qtyU":       QtyU,
 		"md":         md.Render,
@@ -117,7 +140,24 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(appJSBytes)
 	})
-	return mux
+	if s.base == "" {
+		return mux
+	}
+	// Accept both proxy styles: one that strips the prefix and one that
+	// forwards the full path.
+	base := s.base
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p := r.URL.Path; p == base || strings.HasPrefix(p, base+"/") {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = strings.TrimPrefix(p, base)
+			if r2.URL.Path == "" {
+				r2.URL.Path = "/"
+			}
+			r2.URL.RawPath = ""
+			r = r2
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {

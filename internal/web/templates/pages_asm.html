@@ -2,18 +2,18 @@
 <h1>Assemblies</h1>
 <p class="lede">Each assembly is a bill of parts and sub-assemblies. Open one to gather its parts or follow its manual.</p>
 <div class="modebar"><span class="muted small">{{len .Rows}} assembl{{if eq (len .Rows) 1}}y{{else}}ies{{end}}</span><span class="sp"></span>
-<a href="/ibom/import"><button class="ghost" type="button">Import iBOM</button></a>
-<a href="/assemblies/new"><button>New assembly</button></a></div>
+<a href="{{base}}/ibom/import"><button class="ghost" type="button">Import iBOM</button></a>
+<a href="{{base}}/assemblies/new"><button>New assembly</button></a></div>
 {{if .Rows}}
 <div class="card panel"><table>
 <tr><th>Name</th><th>Description</th><th class="num">Lines</th><th class="num">Variants</th><th></th></tr>
 {{range .Rows}}
 <tr>
-  <td><a href="/assemblies/{{.ID}}">{{.Name}}</a>{{if .Draft}} <span class="tag">draft</span>{{end}}</td>
+  <td><a href="{{base}}/assemblies/{{.ID}}">{{.Name}}</a>{{if .Draft}} <span class="tag">draft</span>{{end}}</td>
   <td class="muted small">{{.Description}}</td>
   <td class="num">{{.LineCount}}</td>
   <td class="num">{{if .SlotCount}}{{.SlotCount}}{{end}}</td>
-  <td class="num small"><a href="/gather/{{.ID}}">gather</a> · <a href="/manuals/{{.ID}}">manual</a></td>
+  <td class="num small"><a href="{{base}}/gather/{{.ID}}">gather</a> · <a href="{{base}}/manuals/{{.ID}}">manual</a></td>
 </tr>
 {{end}}
 </table></div>
@@ -22,19 +22,19 @@
 
 
 {{define "assembly_edit.html"}}{{template "head" .}}
-<div class="crumb"><a href="/assemblies">Assemblies</a> › {{if .Assembly.ID}}<a href="/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a> › Edit{{else}}New{{end}}</div>
+<div class="crumb"><a href="{{base}}/assemblies">Assemblies</a> › {{if .Assembly.ID}}<a href="{{base}}/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a> › Edit{{else}}New{{end}}</div>
 <h1>{{if .Assembly.ID}}Edit assembly{{else}}New assembly{{end}}</h1>
 <div class="card panel"><div class="pad">
-<form method="post" action="{{if .Assembly.ID}}/assemblies/{{.Assembly.ID}}/edit{{else}}/assemblies/new{{end}}">
+<form method="post" action="{{base}}{{if .Assembly.ID}}/assemblies/{{.Assembly.ID}}/edit{{else}}/assemblies/new{{end}}">
   <div class="row"><label>Name *</label><input name="name" value="{{.Assembly.Name}}" required style="width:28rem"></div>
   <div class="row"><label>Description</label><input name="description" value="{{.Assembly.Description}}" style="width:34rem"></div>
-  <p><button>Save</button> <a href="/assemblies"><button class="ghost" type="button">Cancel</button></a></p>
+  <p><button>Save</button> <a href="{{base}}/assemblies"><button class="ghost" type="button">Cancel</button></a></p>
 </form></div></div>
 {{template "foot" .}}{{end}}
 
 
 {{define "assembly_view.html"}}{{template "head" .}}
-<div class="crumb"><a href="/assemblies">Assemblies</a> › {{.Assembly.Name}}</div>
+<div class="crumb"><a href="{{base}}/assemblies">Assemblies</a> › {{.Assembly.Name}}</div>
 <h1>{{.Assembly.Name}}</h1>
 {{if .Assembly.Description}}<p class="lede">{{.Assembly.Description}}</p>{{end}}
 
@@ -44,11 +44,11 @@
 {{if .Msg}}<p class="ok small">{{.Msg}}</p>{{end}}
 
 {{if .Assembly.Draft}}<div class="modebar"><span class="tag mode-on">draft</span>
-  <span class="muted small">built by an agent, not accepted yet{{if .NewParts}} — {{.NewParts}} new part{{if ne .NewParts 1}}s{{end}} (<a href="/parts/naming?assembly={{.Assembly.ID}}">review names</a>){{end}}.{{if .DraftTree}} Accept or Discard covers the {{len .DraftTree}} draft{{if ne (len .DraftTree) 1}}s{{end}} below it too:
-  {{range $i, $c := .DraftTree}}{{if $i}}, {{end}}<a href="/assemblies/{{$c.ID}}">{{$c.Name}}</a>{{end}}.{{else}} Discard removes it and the parts made for it.{{end}}</span>
+  <span class="muted small">built by an agent, not accepted yet{{if .NewParts}} — {{.NewParts}} new part{{if ne .NewParts 1}}s{{end}} (<a href="{{base}}/parts/naming?assembly={{.Assembly.ID}}">review names</a>){{end}}.{{if .DraftTree}} Accept or Discard covers the {{len .DraftTree}} draft{{if ne (len .DraftTree) 1}}s{{end}} below it too:
+  {{range $i, $c := .DraftTree}}{{if $i}}, {{end}}<a href="{{base}}/assemblies/{{$c.ID}}">{{$c.Name}}</a>{{end}}.{{else}} Discard removes it and the parts made for it.{{end}}</span>
   <span class="sp"></span>
-  <form method="post" action="/assemblies/{{.Assembly.ID}}" onsubmit="return confirm('Discard this draft{{if .DraftTree}} and the {{len .DraftTree}} below it{{end}} and the parts made for them?')"><input type="hidden" name="_action" value="discard_draft"><button class="ghost">Discard</button></form>
-  <form method="post" action="/assemblies/{{.Assembly.ID}}"><input type="hidden" name="_action" value="accept_draft"><button>Accept</button></form>
+  <form method="post" action="{{base}}/assemblies/{{.Assembly.ID}}" onsubmit="return confirm('Discard this draft{{if .DraftTree}} and the {{len .DraftTree}} below it{{end}} and the parts made for them?')"><input type="hidden" name="_action" value="discard_draft"><button class="ghost">Discard</button></form>
+  <form method="post" action="{{base}}/assemblies/{{.Assembly.ID}}"><input type="hidden" name="_action" value="accept_draft"><button>Accept</button></form>
 </div>{{end}}
 
 {{if .Unused}}<div class="card panel"><div class="hd2"><h2>Unused parts</h2>
@@ -59,8 +59,8 @@
   <table>
   <tr><th>Part</th><th>Kind</th><th></th></tr>
   {{range .Unused}}
-  <tr><td><a href="/parts/{{.ID}}">{{.Name}}</a></td><td class="muted small">{{.Kind}}</td>
-    <td class="num"><form method="post" action="/assemblies/{{$.Assembly.ID}}" class="inline">
+  <tr><td><a href="{{base}}/parts/{{.ID}}">{{.Name}}</a></td><td class="muted small">{{.Kind}}</td>
+    <td class="num"><form method="post" action="{{base}}/assemblies/{{$.Assembly.ID}}" class="inline">
       <input type="hidden" name="_action" value="delete_draft_part">
       <input type="hidden" name="part_id" value="{{.ID}}">
       <button class="danger small" onclick="return confirm('Delete {{.Name}}?')">delete</button></form></td></tr>
@@ -70,7 +70,7 @@
 {{if .Edit}}<div class="modebar"><span class="tag mode-on">editing</span>
   <span class="muted small">changes save as you go — the buttons below add, the × removes</span>
   <span class="sp"></span>
-  <a href="/assemblies/{{.Assembly.ID}}"><button class="ghost" type="button">Done — read only</button></a>
+  <a href="{{base}}/assemblies/{{.Assembly.ID}}"><button class="ghost" type="button">Done — read only</button></a>
 </div>{{end}}
 
 <div class="cards">
@@ -82,13 +82,13 @@
 
 {{if not .Edit}}
 <div class="verbs">
-  <a class="verb primary" href="/gather/{{.Assembly.ID}}">
+  <a class="verb primary" href="{{base}}/gather/{{.Assembly.ID}}">
     <div class="vt">Gather the parts</div>
     <div class="vd">The flattened pull list — every part summed up and grouped by the
       sub-assembly that declares it, so you know which bag.</div>
     <div class="go">open gather list →</div>
   </a>
-  <a class="verb" href="/manuals/{{.Assembly.ID}}">
+  <a class="verb" href="{{base}}/manuals/{{.Assembly.ID}}">
     <div class="vt">Follow the build</div>
     <div class="vd">{{if .StepCount}}The authored manual — {{.StepCount}} step{{if ne .StepCount 1}}s{{end}}{{if .HasDocument}}, with the board embedded and interactive{{end}}.{{else}}No manual authored for this assembly yet — open it to write the first step.{{end}}</div>
     <div class="go">open manual →</div>
@@ -99,7 +99,7 @@
 <div class="card panel">
   <div class="hd2"><h2>Contents</h2>
     <span class="n">{{.LineCount}} lines · {{.CompCount}} components</span>
-    <span class="r">{{if not .Edit}}<a href="/assemblies/{{.Assembly.ID}}?edit=1">Edit contents</a>{{end}}</span>
+    <span class="r">{{if not .Edit}}<a href="{{base}}/assemblies/{{.Assembly.ID}}?edit=1">Edit contents</a>{{end}}</span>
   </div>
 
   {{if .Lines}}
@@ -110,8 +110,8 @@
   {{range .Lines}}
   <tr class="{{if .DNP}}dnp{{end}}">
     <td>
-      {{if eq .ItemType "part"}}<a href="/parts/{{.PartID}}">{{.PartName}}</a>
-      {{else if eq .ItemType "assembly"}}<a href="/assemblies/{{.ChildAssemblyID}}">↳ {{.ChildName}}</a>
+      {{if eq .ItemType "part"}}<a href="{{base}}/parts/{{.PartID}}">{{.PartName}}</a>
+      {{else if eq .ItemType "assembly"}}<a href="{{base}}/assemblies/{{.ChildAssemblyID}}">↳ {{.ChildName}}</a>
       {{else}}<b>◈ {{.SlotName}}</b>{{end}}
     </td>
     <td>{{if eq .ItemType "part"}}<span class="tag">{{.PartKind}}</span>
@@ -120,7 +120,7 @@
     <td class="num">
       {{if eq .ItemType "slot"}}<span class="muted">—</span>
       {{else}}
-      <form method="post" action="/lines/{{.ID}}">
+      <form method="post" action="{{base}}/lines/{{.ID}}">
         <input type="hidden" name="_action" value="update">
         <input type="hidden" name="_back" value="{{$.Back}}?edit=1">
         <input name="qty" value="{{trimNum .Qty}}" style="width:4.5rem">{{if and (eq .ItemType "part") (not (isPcs .PartUnit))}} <span class="small muted">{{.PartUnit}}</span>{{end}}
@@ -132,7 +132,7 @@
     <td class="num">{{if .UnitPrice}}{{mul .UnitPrice .Qty}} {{.Currency}}{{end}}</td>
     <td class="small muted">{{.Notes}}</td>
     <td class="num">
-      <form method="post" action="/lines/{{.ID}}">
+      <form method="post" action="{{base}}/lines/{{.ID}}">
         <input type="hidden" name="_action" value="delete">
         <input type="hidden" name="_back" value="{{$.Back}}?edit=1">
         <button class="danger">×</button>
@@ -146,11 +146,11 @@
     {{range .Options}}
     <tr>
       <td>{{if .IsDefault}}<span class="tag">default</span> {{end}}{{.Label}}</td>
-      <td class="small">{{if eq .TargetType "part"}}<a href="/parts/{{.PartID}}">{{.PartName}}</a>{{else}}<a href="/assemblies/{{.ChildAssemblyID}}">↳ {{.ChildName}}</a>{{end}}</td>
+      <td class="small">{{if eq .TargetType "part"}}<a href="{{base}}/parts/{{.PartID}}">{{.PartName}}</a>{{else}}<a href="{{base}}/assemblies/{{.ChildAssemblyID}}">↳ {{.ChildName}}</a>{{end}}</td>
       <td class="num">{{if eq .TargetType "part"}}{{qtyU .Qty .PartUnit}}{{else}}{{trimNum .Qty}}{{end}}</td>
       <td class="small muted">{{.Notes}}</td>
       <td class="num">
-        <form method="post" action="/options/{{.ID}}">
+        <form method="post" action="{{base}}/options/{{.ID}}">
           <input type="hidden" name="_action" value="delete">
           <input type="hidden" name="_back" value="{{$.Back}}?edit=1">
           <button class="danger">×</button>
@@ -160,7 +160,7 @@
     {{end}}
     {{if not .Options}}<tr><td colspan="5" class="muted small">No options yet — define at least one below, or the build cannot resolve this slot.</td></tr>{{end}}
     </table>
-    <form class="inline" method="post" action="/slots/{{.SlotID}}">
+    <form class="inline" method="post" action="{{base}}/slots/{{.SlotID}}">
       <input type="hidden" name="_action" value="add_option">
       <input type="hidden" name="_back" value="{{$.Back}}?edit=1">
       <input name="label" placeholder="label (e.g. rev C)" style="width:9rem">
@@ -197,7 +197,7 @@
       sel.addEventListener('change', sync); sync();
     });
     </script>
-    <form method="post" action="/slots/{{.SlotID}}" onsubmit="return confirm('Delete this slot and all its options?')">
+    <form method="post" action="{{base}}/slots/{{.SlotID}}" onsubmit="return confirm('Delete this slot and all its options?')">
       <input type="hidden" name="_action" value="delete">
       <input type="hidden" name="_back" value="{{$.Back}}?edit=1">
       <button class="danger small" title="remove the whole slot, not just this option">Delete this slot</button>
@@ -233,14 +233,14 @@
     {{else if eq .ItemType "assembly"}}
       <li>
         <div class="q">↳<small>SUB</small></div>
-        <div><div class="nm"><a href="/assemblies/{{.ChildAssemblyID}}">{{.ChildName}}</a></div>
+        <div><div class="nm"><a href="{{base}}/assemblies/{{.ChildAssemblyID}}">{{.ChildName}}</a></div>
           <div class="sub">sub-assembly{{if .Notes}} · {{.Notes}}{{end}}</div></div>
         <div class="price">{{trimNum .Qty}}×</div>
       </li>
     {{else}}
       <li class="{{if .DNP}}dnp{{end}}">
         <div class="q">{{trimNum .Qty}}<small>{{unitLabel .Qty .PartUnit}}</small></div>
-        <div><div class="nm"><a href="/parts/{{.PartID}}">{{.PartName}}</a>{{if .DNP}} <span class="tag">dnp</span>{{end}}</div>
+        <div><div class="nm"><a href="{{base}}/parts/{{.PartID}}">{{.PartName}}</a>{{if .DNP}} <span class="tag">dnp</span>{{end}}</div>
           <div class="sub"><span class="tag">{{.PartKind}}</span>{{if .Notes}} {{.Notes}}{{end}}{{if .PartDBID}} <span class="chip">part-db #{{.PartDBID}}</span>{{end}}</div></div>
         <div class="price">{{if .UnitPrice}}{{mul .UnitPrice .Qty}} {{.Currency}}{{else}}—{{end}}</div>
       </li>
@@ -248,7 +248,7 @@
   {{end}}
   </ul>
   {{end}}
-  {{else}}<div class="pad"><p class="muted">Empty. {{if .Edit}}Add the first line below.{{else}}<a href="/assemblies/{{.Assembly.ID}}?edit=1">Add the first line</a>.{{end}}</p></div>{{end}}
+  {{else}}<div class="pad"><p class="muted">Empty. {{if .Edit}}Add the first line below.{{else}}<a href="{{base}}/assemblies/{{.Assembly.ID}}?edit=1">Add the first line</a>.{{end}}</p></div>{{end}}
 </div>
 
 {{if .Edit}}
@@ -256,7 +256,7 @@
   <div class="hd2"><h2>Add to this assembly</h2><span class="n">editing</span></div>
   <div class="pad">
   <h3>Part</h3>
-  <form class="inline" method="post" action="/assemblies/{{.Assembly.ID}}" id="addpart">
+  <form class="inline" method="post" action="{{base}}/assemblies/{{.Assembly.ID}}" id="addpart">
     <input type="hidden" name="_action" value="add_part">
     <input type="hidden" name="_back" value="{{.Back}}?edit=1">
     <input type="hidden" name="part_id" id="ap-id">
@@ -301,7 +301,7 @@
 
   <h3>Sub-assembly</h3>
   <p class="muted small">The parts inside it are pulled in when you gather, multiplied by this quantity.</p>
-  <form class="inline" method="post" action="/assemblies/{{.Assembly.ID}}">
+  <form class="inline" method="post" action="{{base}}/assemblies/{{.Assembly.ID}}">
     <input type="hidden" name="_action" value="add_sub">
     <input type="hidden" name="_back" value="{{.Back}}?edit=1">
     <select name="child_assembly_id" style="width:26rem">
@@ -314,7 +314,7 @@
   <h3>Variant slot</h3>
   <p class="muted small">A point where the builder picks one of several alternatives —
     “this frame takes PCB rev A, B or C”. Add the options to the slot after it exists.</p>
-  <form class="inline" method="post" action="/assemblies/{{.Assembly.ID}}">
+  <form class="inline" method="post" action="{{base}}/assemblies/{{.Assembly.ID}}">
     <input type="hidden" name="_action" value="add_slot">
     <input type="hidden" name="_back" value="{{.Back}}?edit=1">
     <input name="slot_name" placeholder="slot name (e.g. PCB)" style="width:16rem" required>
@@ -324,7 +324,7 @@
   </div>
 </div>
 
-<form method="post" action="/assemblies/{{.Assembly.ID}}" onsubmit="return confirm('Delete this assembly and its lines?')">
+<form method="post" action="{{base}}/assemblies/{{.Assembly.ID}}" onsubmit="return confirm('Delete this assembly and its lines?')">
   <input type="hidden" name="_action" value="delete">
   <button class="danger">Delete assembly</button>
 </form>
@@ -333,11 +333,11 @@
 
 
 {{define "gather.html"}}{{template "head" .}}
-<div class="crumb"><a href="/assemblies">Assemblies</a> › <a href="/assemblies/{{.Gather.RootID}}">{{.Gather.RootName}}</a> › Gather</div>
+<div class="crumb"><a href="{{base}}/assemblies">Assemblies</a> › <a href="{{base}}/assemblies/{{.Gather.RootID}}">{{.Gather.RootName}}</a> › Gather</div>
 <h1>Gather: {{.Gather.RootName}}</h1>
 <p class="lede">Everything to pull before you start, grouped by the sub-assembly that declares it.</p>
-<div class="modebar"><a href="/manuals/{{.Gather.RootID}}"><button class="ghost" type="button">Follow the build →</button></a>
-<span class="sp"></span><a href="/export/gather/{{.Gather.RootID}}"><button class="ghost" type="button">Download CSV</button></a></div>
+<div class="modebar"><a href="{{base}}/manuals/{{.Gather.RootID}}"><button class="ghost" type="button">Follow the build →</button></a>
+<span class="sp"></span><a href="{{base}}/export/gather/{{.Gather.RootID}}"><button class="ghost" type="button">Download CSV</button></a></div>
 {{template "gatherbody" .Gather}}
 {{template "foot" .}}{{end}}
 
@@ -409,7 +409,7 @@
 <tr><th>Name</th><th>Assembly</th><th>State</th></tr>
 {{range .Builds}}
 <tr>
-  <td><a href="/builds/{{.ID}}">{{if .Name}}{{.Name}}{{else}}Build {{.ID}}{{end}}</a></td>
+  <td><a href="{{base}}/builds/{{.ID}}">{{if .Name}}{{.Name}}{{else}}Build {{.ID}}{{end}}</a></td>
   <td class="muted small">{{index $.AsmNames .AssemblyID}}</td>
   <td>{{if .FrozenAt}}<span class="ok small">frozen {{.FrozenAt}}</span>{{else}}<span class="muted small">live</span>{{end}}</td>
 </tr>
@@ -418,7 +418,7 @@
 {{end}}
 <div class="card panel">
 <div class="hd2"><h2>New build</h2></div>
-<div class="pad"><form class="inline" method="post" action="/builds">
+<div class="pad"><form class="inline" method="post" action="{{base}}/builds">
   <input name="name" placeholder="name (e.g. Club rev C)" style="width:18rem">
   <select name="assembly_id" style="width:24rem">
     {{range .Assemblies}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
@@ -429,11 +429,11 @@
 
 
 {{define "build_view.html"}}{{template "head" .}}
-<div class="crumb"><a href="/builds">Builds</a> › {{if .Build.Name}}{{.Build.Name}}{{else}}Build {{.Build.ID}}{{end}}</div>
+<div class="crumb"><a href="{{base}}/builds">Builds</a> › {{if .Build.Name}}{{.Build.Name}}{{else}}Build {{.Build.ID}}{{end}}</div>
 <h1>{{if .Build.Name}}{{.Build.Name}}{{else}}Build {{.Build.ID}}{{end}}</h1>
-<p class="lede">of <a href="/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a>
+<p class="lede">of <a href="{{base}}/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a>
 {{if .Build.FrozenAt}} · <span class="ok">frozen {{.Build.FrozenAt}}</span>{{else}} · live, not frozen{{end}}</p>
-<div class="modebar"><a href="/manuals/{{.Assembly.ID}}?build={{.Build.ID}}"><button class="ghost" type="button">Follow the build →</button></a></div>
+<div class="modebar"><a href="{{base}}/manuals/{{.Assembly.ID}}?build={{.Build.ID}}"><button class="ghost" type="button">Follow the build →</button></a></div>
 
 {{if .SlotViews}}
 <h2>Variants</h2>
@@ -447,7 +447,7 @@ can use the same hardware with a different variant.</p>
   <td>{{.Slot.Name}}</td>
   <td class="muted small">{{.Slot.Notes}}</td>
   <td>
-    <form method="post" action="/builds/select/{{$.Build.ID}}" style="margin:0">
+    <form method="post" action="{{base}}/builds/select/{{$.Build.ID}}" style="margin:0">
       <input type="hidden" name="slot_id" value="{{.Slot.ID}}">
       <select name="option_id" onchange="this.form.submit()">
         <option value="" {{if eq .Selected 0}}selected{{end}}>— slot default —</option>
@@ -466,13 +466,13 @@ can use the same hardware with a different variant.</p>
 </table>
 {{end}}
 
-<form method="post" action="/builds/{{.Build.ID}}">
+<form method="post" action="{{base}}/builds/{{.Build.ID}}">
   <input type="hidden" name="_action" value="freeze">
   <button>{{if .Build.FrozenAt}}Re-freeze{{else}}Freeze this build{{end}}</button>
 </form>
 
-<p><a class="small" href="/export/gather/{{.Assembly.ID}}">download live CSV</a>
-{{if .Build.FrozenAt}} · <a class="small" href="/export/snapshot/{{.Build.ID}}">download frozen CSV</a>{{end}}</p>
+<p><a class="small" href="{{base}}/export/gather/{{.Assembly.ID}}">download live CSV</a>
+{{if .Build.FrozenAt}} · <a class="small" href="{{base}}/export/snapshot/{{.Build.ID}}">download frozen CSV</a>{{end}}</p>
 
 <h2>Gather list (live)</h2>
 {{template "gatherbody" .Gather}}
@@ -484,7 +484,7 @@ reproduced exactly even after the assemblies change.</p>
 {{template "gatherbody" .Frozen}}
 {{end}}
 
-<form method="post" action="/builds/{{.Build.ID}}" onsubmit="return confirm('Delete this build?')">
+<form method="post" action="{{base}}/builds/{{.Build.ID}}" onsubmit="return confirm('Delete this build?')">
   <input type="hidden" name="_action" value="delete">
   <button class="danger">Delete build</button>
 </form>
@@ -492,11 +492,11 @@ reproduced exactly even after the assemblies change.</p>
 
 
 {{define "ibom_import.html"}}{{template "head" .}}
-<div class="crumb"><a href="/assemblies">Assemblies</a> › Import iBOM</div>
+<div class="crumb"><a href="{{base}}/assemblies">Assemblies</a> › Import iBOM</div>
 <h1>Import iBOM</h1>
 <p class="lede">Upload a KiCad InteractiveHtmlBom file. Its embedded data is decoded directly — no browser needed — and the board becomes an assembly of its components, with the interactive board attached to its manual.</p>
 <div class="card panel"><div class="pad">
-<form method="post" action="/ibom/import" enctype="multipart/form-data">
+<form method="post" action="{{base}}/ibom/import" enctype="multipart/form-data">
   <div class="row"><label>iBOM file</label><input type="file" name="ibom" accept=".html" required></div>
   <div class="row"><label>Assembly name</label><input name="assembly_name" placeholder="PCB (defaults to the board title)" style="width:26rem"></div>
   <p><button>Import</button></p>

@@ -172,7 +172,7 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			s.suggested.drop(kind)
-			http.Redirect(w, r, back, http.StatusSeeOther)
+			s.redirect(w, r, back, http.StatusSeeOther)
 			return
 		}
 		switch r.FormValue("_action") {
@@ -185,11 +185,11 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), 502)
 				return
 			}
-			http.Redirect(w, r, back, http.StatusSeeOther)
+			s.redirect(w, r, back, http.StatusSeeOther)
 			return
 		case "drop_suggestion":
 			s.suggested.drop(kind)
-			http.Redirect(w, r, back, http.StatusSeeOther)
+			s.redirect(w, r, back, http.StatusSeeOther)
 			return
 		}
 		if r.FormValue("_action") == "merge" {
@@ -214,7 +214,7 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), 500)
 				return
 			}
-			http.Redirect(w, r, back, http.StatusSeeOther)
+			s.redirect(w, r, back, http.StatusSeeOther)
 			return
 		case "unassist":
 			rows, err := s.namingRowsFor(kind, tmpl, asmID)
@@ -230,7 +230,7 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			http.Redirect(w, r, back, http.StatusSeeOther)
+			s.redirect(w, r, back, http.StatusSeeOther)
 			return
 		}
 		rows, err := s.namingRowsFor(kind, tmpl, asmID)
@@ -248,7 +248,7 @@ func (s *Server) namingPage(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		http.Redirect(w, r, back+sep+"answered="+strconv.Itoa(n), http.StatusSeeOther)
+		s.redirect(w, r, back+sep+"answered="+strconv.Itoa(n), http.StatusSeeOther)
 		return
 	}
 
@@ -390,7 +390,7 @@ func (s *Server) mergeFromNaming(w http.ResponseWriter, r *http.Request, back st
 	if strings.Contains(back, "?") {
 		sep = "&"
 	}
-	http.Redirect(w, r, back+sep+"merged="+strconv.Itoa(len(drop)+1), http.StatusSeeOther)
+	s.redirect(w, r, back+sep+"merged="+strconv.Itoa(len(drop)+1), http.StatusSeeOther)
 }
 
 func anyAssisted(rows []namingRow) bool {

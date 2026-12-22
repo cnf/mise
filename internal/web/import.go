@@ -22,7 +22,7 @@ func (s *Server) partdbSync(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Part-DB sync failed: "+err.Error(), 502)
 		return
 	}
-	http.Redirect(w, r, "/parts?synced="+strconv.Itoa(n), http.StatusSeeOther)
+	s.redirect(w, r, "/parts?synced="+strconv.Itoa(n), http.StatusSeeOther)
 }
 
 func (s *Server) partdbSearchAPI(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +70,7 @@ func (s *Server) ibomImport(w http.ResponseWriter, r *http.Request) {
 		}
 		// Land on the naming review for this board, so the generated names
 		// are answered while the import is fresh in mind.
-		http.Redirect(w, r, "/parts/naming?assembly="+strconv.FormatInt(id, 10)+"&imported="+strconv.Itoa(n)+reimportNote(res)+stepNote, http.StatusSeeOther)
+		s.redirect(w, r, "/parts/naming?assembly="+strconv.FormatInt(id, 10)+"&imported="+strconv.Itoa(n)+reimportNote(res)+stepNote, http.StatusSeeOther)
 		return
 	}
 	s.render(w, "ibom_import.html", map[string]any{})

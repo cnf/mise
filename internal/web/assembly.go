@@ -53,7 +53,7 @@ func (s *Server) assemblyNew(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	http.Redirect(w, r, "/assemblies/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	s.redirect(w, r, "/assemblies/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +85,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), 500)
 				return
 			}
-			http.Redirect(w, r, "/assemblies/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+			s.redirect(w, r, "/assemblies/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 			return
 		}
 		s.render(w, "assembly_edit.html", map[string]any{"Assembly": a})
@@ -112,7 +112,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 			if act == "edit" {
 				target += "?edit=1"
 			}
-			http.Redirect(w, r, target, http.StatusSeeOther)
+			s.redirect(w, r, target, http.StatusSeeOther)
 			return
 		}
 		var opErr error
@@ -177,7 +177,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, opErr.Error(), 409)
 				return
 			}
-			http.Redirect(w, r, "/assemblies", http.StatusSeeOther)
+			s.redirect(w, r, "/assemblies", http.StatusSeeOther)
 			return
 		case "accept_draft":
 			var accepted []int64
@@ -190,7 +190,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, opErr.Error(), 409)
 				return
 			}
-			http.Redirect(w, r, "/assemblies", http.StatusSeeOther)
+			s.redirect(w, r, "/assemblies", http.StatusSeeOther)
 			return
 		case "delete_draft_part":
 			pid := parseOptInt(r.FormValue("part_id"))
@@ -218,7 +218,7 @@ func (s *Server) assemblyByID(w http.ResponseWriter, r *http.Request) {
 		if msg != "" {
 			target += "?msg=" + url.QueryEscape(msg)
 		}
-		http.Redirect(w, r, target, http.StatusSeeOther)
+		s.redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
 	ls, err := store.Lines(s.db, id)
@@ -336,7 +336,7 @@ func (s *Server) lineByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back, http.StatusSeeOther)
 }
 
 func (s *Server) slotByID(w http.ResponseWriter, r *http.Request) {
@@ -405,7 +405,7 @@ func (s *Server) slotByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back, http.StatusSeeOther)
 }
 
 func (s *Server) optionByID(w http.ResponseWriter, r *http.Request) {
@@ -426,5 +426,5 @@ func (s *Server) optionByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back, http.StatusSeeOther)
 }

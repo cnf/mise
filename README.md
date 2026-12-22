@@ -94,7 +94,7 @@ Files follow the XDG Base Directory spec:
 | database | `$XDG_DATA_HOME/mise/mise.db` (`~/.local/share/mise/mise.db`) | `-db` |
 | Part-DB key | `$XDG_CONFIG_HOME/mise/partdb_apikey` (`~/.config/mise/partdb_apikey`) | `PARTDB_APIKEY_FILE` |
 
-The data directory is created on first run. Flags: `-addr` (default `:8055`), `-db`.
+The data directory is created on first run. Flags: `-addr` (default `:8055`), `-db`, `-base` (or `MISE_BASE`): the path prefix when mise sits behind a reverse proxy under a sub path, e.g. `-base /mise` for `https://host/mise/`. The proxy may strip the prefix or forward it; both work.
 
 The flake's source is an allow-list (`go.mod`, `go.sum`, `cmd/`, `internal/`), so a
 stray database or the key can never be copied into the Nix store. After changing

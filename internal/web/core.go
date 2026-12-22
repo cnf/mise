@@ -68,7 +68,7 @@ func (s *Server) savePart(w http.ResponseWriter, r *http.Request, p *store.Part)
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	http.Redirect(w, r, "/parts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	s.redirect(w, r, "/parts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 func (s *Server) partByID(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +97,7 @@ func (s *Server) partByID(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		http.Redirect(w, r, "/parts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		s.redirect(w, r, "/parts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 		return
 	}
 	if r.Method == http.MethodPost && r.FormValue("_action") == "delete" {
@@ -105,7 +105,7 @@ func (s *Server) partByID(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 409)
 			return
 		}
-		http.Redirect(w, r, "/parts", http.StatusSeeOther)
+		s.redirect(w, r, "/parts", http.StatusSeeOther)
 		return
 	}
 	nf, err := s.partNaming(p)

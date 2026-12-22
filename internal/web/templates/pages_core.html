@@ -2,12 +2,12 @@
 <h1>What are you making?</h1>
 <p class="lede">Two questions, in order: what do I need to gather, and how do I put it together.</p>
 <div class="verbs">
-  <a class="verb primary" href="/assemblies">
+  <a class="verb primary" href="{{base}}/assemblies">
     <div class="vt">Gather the parts</div>
     <div class="vd">Pick an assembly and get the flat pull list, grouped by the sub-assembly that declares each part.</div>
     <div class="go">{{.AsmCount}} assembl{{if eq .AsmCount 1}}y{{else}}ies{{end}} →</div>
   </a>
-  <a class="verb" href="/builds">
+  <a class="verb" href="{{base}}/builds">
     <div class="vt">Follow a build</div>
     <div class="vd">A build is a saved version: your variants chosen, frozen, with the manual resolved to match.</div>
     <div class="go">{{.BuildCount}} build{{if ne .BuildCount 1}}s{{end}} →</div>
@@ -16,24 +16,24 @@
 
 <div class="card panel">
   <div class="hd2"><h2>Assemblies</h2><span class="n">{{.AsmCount}}</span>
-    <span class="r"><a href="/assemblies/new">New</a> · <a href="/ibom/import">Import iBOM</a></span></div>
+    <span class="r"><a href="{{base}}/assemblies/new">New</a> · <a href="{{base}}/ibom/import">Import iBOM</a></span></div>
   {{if .Assemblies}}
   <table>
   {{range .Assemblies}}
-  <tr><td><a href="/assemblies/{{.ID}}">{{.Name}}</a></td>
+  <tr><td><a href="{{base}}/assemblies/{{.ID}}">{{.Name}}</a></td>
     <td class="muted small">{{.Description}}</td>
-    <td class="num small"><a href="/gather/{{.ID}}">gather</a> · <a href="/manuals/{{.ID}}">manual</a></td></tr>
+    <td class="num small"><a href="{{base}}/gather/{{.ID}}">gather</a> · <a href="{{base}}/manuals/{{.ID}}">manual</a></td></tr>
   {{end}}
   </table>
   {{else}}<div class="pad muted">None yet — create one or import an iBOM.</div>{{end}}
 </div>
 
 <div class="card panel">
-  <div class="hd2"><h2>Builds</h2><span class="n">{{.BuildCount}}</span><span class="r"><a href="/builds">All builds</a></span></div>
+  <div class="hd2"><h2>Builds</h2><span class="n">{{.BuildCount}}</span><span class="r"><a href="{{base}}/builds">All builds</a></span></div>
   {{if .Builds}}
   <table>
   {{range .Builds}}
-  <tr><td><a href="/builds/{{.ID}}">{{if .Name}}{{.Name}}{{else}}Build {{.ID}}{{end}}</a></td>
+  <tr><td><a href="{{base}}/builds/{{.ID}}">{{if .Name}}{{.Name}}{{else}}Build {{.ID}}{{end}}</a></td>
   <td class="num">{{if .FrozenAt}}<span class="ok small">frozen {{.FrozenAt}}</span>{{else}}<span class="muted small">live</span>{{end}}</td></tr>
   {{end}}
   </table>
@@ -41,11 +41,11 @@
 </div>
 
 <div class="card panel">
-  <div class="hd2"><h2>Parts</h2><span class="n">{{.PartCount}}</span><span class="r"><a href="/parts">All parts</a></span></div>
+  <div class="hd2"><h2>Parts</h2><span class="n">{{.PartCount}}</span><span class="r"><a href="{{base}}/parts">All parts</a></span></div>
   {{if .Parts}}
   <table>
   {{range $i, $p := .Parts}}{{if lt $i 8}}
-  <tr><td><a href="/parts/{{$p.ID}}">{{$p.Name}}</a></td><td><span class="tag">{{$p.Kind}}</span></td>
+  <tr><td><a href="{{base}}/parts/{{$p.ID}}">{{$p.Name}}</a></td><td><span class="tag">{{$p.Kind}}</span></td>
   <td class="num">{{price $p.UnitPrice}} {{if $p.UnitPrice}}{{$p.Currency}}{{end}}</td></tr>
   {{end}}{{end}}
   </table>
@@ -58,29 +58,29 @@
 <h1>Parts</h1>
 <p class="lede">The global part list — hardware, printed parts and Part-DB-linked components. Read-only against Part-DB.</p>
 <div class="modebar">
-<form class="inline" method="get" action="/parts">
+<form class="inline" method="get" action="{{base}}/parts">
   <input name="q" value="{{.Q}}" placeholder="search name, MPN, description" style="width:20rem">
   <button>Search</button>
-  {{if .Q}}<a href="/parts"><button class="ghost" type="button">Clear</button></a>{{end}}
+  {{if .Q}}<a href="{{base}}/parts"><button class="ghost" type="button">Clear</button></a>{{end}}
 </form>
 <span class="sp"></span>
 <span class="muted small">{{len .Parts}} part{{if ne (len .Parts) 1}}s{{end}}{{if .Q}} matching “{{.Q}}”{{end}}</span>
-<a href="/parts/naming"><button class="ghost">Naming</button></a>
-<a href="/parts/new"><button>New part</button></a>
+<a href="{{base}}/parts/naming"><button class="ghost">Naming</button></a>
+<a href="{{base}}/parts/new"><button>New part</button></a>
 </div>
 {{if .Parts}}
 <div class="card panel"><table>
 <tr><th>Name</th><th>Kind</th><th>Description</th><th class="num">Unit</th><th>Part-DB</th><th></th></tr>
 {{range .Parts}}
 <tr>
-  <td><a href="/parts/{{.ID}}">{{.Name}}</a></td>
+  <td><a href="{{base}}/parts/{{.ID}}">{{.Name}}</a></td>
   <td><span class="tag">{{.Kind}}</span></td>
   <td class="muted small">{{.Description}}</td>
   <td class="num">{{price .UnitPrice}} {{if .UnitPrice}}{{.Currency}}{{end}}</td>
   <td class="small">{{if .PartDBID}}<a class="tag" href="{{partdbURL .PartDBID}}" target="_blank" rel="noopener">#{{.PartDBID}} ↗</a>{{end}}</td>
   <td class="num">
     {{if .VendorURL}}<a class="small" href="{{.VendorURL}}" target="_blank" rel="noopener">vendor</a>{{end}}
-    <a class="small" href="/parts/{{.ID}}/edit">edit</a>
+    <a class="small" href="{{base}}/parts/{{.ID}}/edit">edit</a>
   </td>
 </tr>
 {{end}}
@@ -94,22 +94,22 @@
 {{define "assistLabel"}}<div class="small muted">assistant: {{if .AssistChanged}}changed {{join .AssistChanged ", "}}{{if .Note}}: {{.Note}}{{end}}{{else}}no change{{end}}{{if .AssistStale}} <span class="warn">(from older instructions)</span>{{end}}</div>{{end}}
 
 {{define "naming.html"}}{{template "head" .}}
-<div class="crumb"><a href="/parts">Parts</a> › {{if .Assembly}}<a href="/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a> › {{end}}Naming</div>
+<div class="crumb"><a href="{{base}}/parts">Parts</a> › {{if .Assembly}}<a href="{{base}}/assemblies/{{.Assembly.ID}}">{{.Assembly.Name}}</a> › {{end}}Naming</div>
 <h1>{{if .Assembly}}Name the parts of {{.Assembly.Name}}{{else}}Part naming{{end}}</h1>
-{{if .Imported}}<p class="ok small">imported {{.Imported}} components from the board{{if .Kept}}: {{.Kept}} lines kept, {{.Added}} added, {{.Removed}} removed{{if ne .Removed "0"}} (their manual steps no longer use them){{end}}{{end}}{{if .Assembly}} — <a href="/assemblies/{{.Assembly.ID}}">go to the assembly</a>{{end}}.</p>{{end}}
+{{if .Imported}}<p class="ok small">imported {{.Imported}} components from the board{{if .Kept}}: {{.Kept}} lines kept, {{.Added}} added, {{.Removed}} removed{{if ne .Removed "0"}} (their manual steps no longer use them){{end}}{{end}}{{if .Assembly}} — <a href="{{base}}/assemblies/{{.Assembly.ID}}">go to the assembly</a>{{end}}.</p>{{end}}
 {{if .ImportErr}}<p class="warn small">the board was imported, but its layout could not be attached to the manual: {{.ImportErr}}</p>{{end}}
 {{if .Answered}}<p class="ok small">{{.Answered}} name{{if ne .Answered "1"}}s{{end}} answered.</p>{{end}}
 {{if .Merged}}<p class="ok small">{{.Merged}} parts merged into one.</p>{{end}}
 {{if .Assist.Err}}<p class="warn small">the assistant had a problem: {{.Assist.Err}}</p>{{end}}
 
 {{/* which kind is being named: each kind has its own template */}}
-<div class="nkinds small">{{range .Kinds}}<a href="/parts/naming?kind={{.Name}}{{if $.Assembly}}&assembly={{$.Assembly.ID}}{{end}}" class="tag{{if .Current}} on{{end}}{{if not .HasTemplate}} faint{{end}}" title="{{.Parts}} parts{{if not .HasTemplate}}, no template yet{{end}}">{{.Name}} {{.Parts}}</a> {{end}}</div>
+<div class="nkinds small">{{range .Kinds}}<a href="{{base}}/parts/naming?kind={{.Name}}{{if $.Assembly}}&assembly={{$.Assembly.ID}}{{end}}" class="tag{{if .Current}} on{{end}}{{if not .HasTemplate}} faint{{end}}" title="{{.Parts}} parts{{if not .HasTemplate}}, no template yet{{end}}">{{.Name}} {{.Parts}}</a> {{end}}</div>
 
 {{/* one strip for what acts on the whole list: the template and the assistant */}}
 <div class="nbar">
   <details class="ntpl"{{if or (not .Template) .Problems .HasSuggested}} open{{end}}>
     <summary><span class="muted small">Template for {{.Kind}}</span> {{if .Format}}<code>{{.Format}}</code> <span class="ntl small">edit</span>{{if .Problems}} <span class="warn small">{{len .Problems}} problem{{if gt (len .Problems) 1}}s{{end}}</span>{{end}}{{else}}<span class="warn small">none yet — {{.Kind}} parts are left as they are</span>{{end}}</summary>
-    <form method="post" action="{{.Back}}">
+    <form method="post" action="{{base}}{{.Back}}">
       {{if .HasSuggested}}<div class="ok small">Suggested by the assistant, not saved yet: edit it, then save{{if .Template}} (it replaces the template below it was suggested over){{end}}.{{with .Suggested.Note}} <span class="muted">{{.}}</span>{{end}}</div>{{end}}
       <textarea name="template" rows="6" style="width:34rem" placeholder="{thread}&lt;x{length}&gt; {head}&#10;thread: metric thread, e.g. M3&#10;length: shaft length in mm, number only&#10;head: head style, e.g. PanHead">{{if .HasSuggested}}{{.Suggested.Text}}{{else}}{{.Template}}{{end}}</textarea>
       {{if .HasSuggested}}{{if .SuggestedProblems}}<ul class="warn small">{{range .SuggestedProblems}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if .Template}}<div class="muted small">Saved now: <code>{{.Format}}</code></div>{{end}}
@@ -123,7 +123,7 @@
     </form>
   </details>
   {{if and .HasAssistant .Template}}
-  <form method="post" action="{{.Back}}" class="nasst">
+  <form method="post" action="{{base}}{{.Back}}" class="nasst">
     {{if .Assist.Running}}<span class="ok small">assistant reading: {{.Assist.Done}} of {{.Assist.Total}}</span><meta http-equiv="refresh" content="3">
     <button disabled>Assistant running…</button>
     {{else}}{{if .Assist.Total}}<span class="ok small">assistant read {{.Assist.Done}} of {{.Assist.Total}}</span>{{end}}
@@ -135,14 +135,14 @@
 </div>
 
 {{if .Pending}}
-<form method="post" action="{{.Back}}">
+<form method="post" action="{{base}}{{.Back}}">
 <div class="card panel">
   <div class="hd2"><h2>To review</h2><span class="n">{{len .Pending}}</span>
     <span class="r muted small"><span class="nkey nkey-chg"></span>assistant changed <span class="nkey nkey-stale"></span>older instructions <span class="ninf">guessed</span> not in the part's text</span></div>
   <div class="nrv nhead"><div class="nnow">Now</div><div></div><div>Proposed — click to edit</div><div class="nc">accept</div><div class="nc">keep</div></div>
   {{range .Pending}}
   <div class="nrv nrow{{if .AssistStale}} nstale{{else if .AssistChanged}} nchg{{end}}">
-    <div class="nnow"><a href="/parts/{{.Part.ID}}" class="nnm">{{range .NowWords}}<span{{if .Gone}} class="wgone"{{end}}>{{.Text}}</span> {{end}}</a>
+    <div class="nnow"><a href="{{base}}/parts/{{.Part.ID}}" class="nnm">{{range .NowWords}}<span{{if .Gone}} class="wgone"{{end}}>{{.Text}}</span> {{end}}</a>
       {{with .NowFootprint}}<div class="nds">{{.}}</div>{{end}}
       {{if .ShowDesc}}<div class="nds">{{.Part.Description}}</div>{{end}}</div>
     <div class="narr">→</div>
@@ -170,14 +170,14 @@
   <div class="hd2"><h2>Same name — likely duplicates</h2><span class="n">{{len .Clashing}}</span>
     <span class="r muted small" title="Names are unique, so each group merges into one part. The kept part takes over every assembly line, option and board match of the others; on one board their lines combine (quantities add up, refs join). Empty fields on the kept part are filled from the others.">untick a part that really is different</span></div>
   {{range $g, $grp := .Clashing}}
-  <form method="post" action="{{$.Back}}" class="ngrp" onsubmit="return confirm('Merge the ticked parts into the kept one? The others are deleted.')">
+  <form method="post" action="{{base}}{{$.Back}}" class="ngrp" onsubmit="return confirm('Merge the ticked parts into the kept one? The others are deleted.')">
   <input type="hidden" name="_group" value="{{$g}}">
   <div class="ngname"><input name="mname_{{$g}}" value="{{$grp.Proposed}}" style="width:22rem"> <button name="_action" value="merge">Merge</button></div>
   <div class="nmr nhead"><div class="nc">merge</div><div class="nc">keep</div><div></div></div>
   {{range $i, $r := $grp.Rows}}<div class="nmr">
     <div class="nc"><input type="checkbox" name="merge_{{$g}}" value="{{$r.Part.ID}}" checked aria-label="merge"></div>
     <div class="nc"><input type="radio" name="keep_{{$g}}" value="{{$r.Part.ID}}"{{if eq $i 0}} checked{{end}} aria-label="keep"></div>
-    <div><a href="/parts/{{$r.Part.ID}}">{{$r.NowName}}</a>{{with $r.NowFootprint}}<div class="nds">{{.}}</div>{{end}}{{if $r.Assisted}}{{template "assistLabel" $r}}{{end}}</div>
+    <div><a href="{{base}}/parts/{{$r.Part.ID}}">{{$r.NowName}}</a>{{with $r.NowFootprint}}<div class="nds">{{.}}</div>{{end}}{{if $r.Assisted}}{{template "assistLabel" $r}}{{end}}</div>
   </div>{{end}}
   </form>
   {{end}}
@@ -188,7 +188,7 @@
 <details class="card panel">
   <summary class="hd2"><h2>Settled</h2><span class="n">{{len .Settled}}</span><span class="r muted small">show</span></summary>
   <table>
-  {{range .Settled}}<tr><td><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td>
+  {{range .Settled}}<tr><td><a href="{{base}}/parts/{{.Part.ID}}">{{.Part.Name}}</a></td>
     <td class="small muted">{{if .Changed}}kept; proposed “{{.Proposed}}”{{else}}matches the template{{end}}</td></tr>{{end}}
   </table>
 </details>
@@ -199,7 +199,7 @@
   <summary class="hd2"><h2>Nothing to go on yet</h2><span class="n">{{len .Waiting}}</span><span class="r muted small">show</span></summary>
   <div class="pad muted small">None of the template's fields has a value for these. {{if .HasAssistant}}Ask the assistant to read them, or type{{else}}Type{{end}} the values on the part's page.</div>
   <table>
-  {{range .Waiting}}<tr><td><a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a></td><td class="small muted">{{.Part.Description}}</td>{{if .Assisted}}<td>{{template "assistLabel" .}}</td>{{end}}</tr>{{end}}
+  {{range .Waiting}}<tr><td><a href="{{base}}/parts/{{.Part.ID}}">{{.Part.Name}}</a></td><td class="small muted">{{.Part.Description}}</td>{{if .Assisted}}<td>{{template "assistLabel" .}}</td>{{end}}</tr>{{end}}
   </table>
 </details>
 {{end}}
@@ -207,10 +207,10 @@
 
 
 {{define "part_edit.html"}}{{template "head" .}}
-<div class="crumb"><a href="/parts">Parts</a> › {{if .Part.ID}}<a href="/parts/{{.Part.ID}}">{{.Part.Name}}</a> › Edit{{else}}New{{end}}</div>
+<div class="crumb"><a href="{{base}}/parts">Parts</a> › {{if .Part.ID}}<a href="{{base}}/parts/{{.Part.ID}}">{{.Part.Name}}</a> › Edit{{else}}New{{end}}</div>
 <h1>{{if .Part.ID}}Edit part{{else}}New part{{end}}</h1>
 <div class="card panel"><div class="pad">
-<form method="post" action="{{if .Part.ID}}/parts/{{.Part.ID}}/edit{{else}}/parts/new{{end}}">
+<form method="post" action="{{base}}{{if .Part.ID}}/parts/{{.Part.ID}}/edit{{else}}/parts/new{{end}}">
   <div class="row"><label>Name *</label><input name="name" value="{{.Part.Name}}" required style="width:28rem"></div>
   <div class="row"><label>Kind</label>
     <input name="kind" value="{{.Part.Kind}}" list="kinds" style="width:12rem" autocomplete="off">
@@ -238,10 +238,10 @@
       <div id="pdbmsg" class="small muted">Picking a result links the part and fills only the fields that are still empty.</div>
     </div></div>
     <div class="row"><label>Notes</label><textarea name="notes">{{.Part.Notes}}</textarea></div>
-  <p><button>Save</button> <a href="/parts"><button class="ghost" type="button">Cancel</button></a></p>
+  <p><button>Save</button> <a href="{{base}}/parts"><button class="ghost" type="button">Cancel</button></a></p>
 </form></div></div>
 {{if .Part.ID}}
-<form method="post" action="/parts/{{.Part.ID}}" onsubmit="return confirm('Delete this part?')">
+<form method="post" action="{{base}}/parts/{{.Part.ID}}" onsubmit="return confirm('Delete this part?')">
   <input type="hidden" name="_action" value="delete">
   <button class="danger">Delete part</button>
 </form>
@@ -266,7 +266,7 @@ const pick=x=>{
 };
 let t;q.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(async()=>{
   if(!q.value.trim()){hits.hidden=true;return}
-  const j=await (await fetch('/api/partdb/search?q='+encodeURIComponent(q.value))).json();
+  const j=await (await fetch('{{base}}/api/partdb/search?q='+encodeURIComponent(q.value))).json();
   hits.innerHTML='';hits.hidden=false;
   if(!(j||[]).length){hits.innerHTML='<div class="hit none">No cached matches — use “Sync Part-DB” in the top bar if the cache is empty.</div>';return}
   j.forEach(x=>{
@@ -285,25 +285,25 @@ let t;q.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(async()=>{
 
 
 {{define "part_view.html"}}{{template "head" .}}
-<div class="crumb"><a href="/parts">Parts</a> › {{.Part.Name}}</div>
+<div class="crumb"><a href="{{base}}/parts">Parts</a> › {{.Part.Name}}</div>
 <h1>{{.Part.Name}}</h1>
 <p><span class="tag">{{.Part.Kind}}</span>
 {{if .Part.UnitPrice}}<span class="muted">· {{price .Part.UnitPrice}} {{.Part.Currency}}</span>{{end}}
 {{if .Part.PartDBID}}<a class="tag" href="{{partdbURL .Part.PartDBID}}" target="_blank" rel="noopener">Part-DB #{{.Part.PartDBID}} ↗</a>{{end}}</p>
 {{if .Part.Description}}<p class="lede">{{.Part.Description}}</p>{{end}}
 <div class="card panel">
-  <div class="hd2"><h2>Details</h2><span class="r"><a href="/parts/{{.Part.ID}}/edit">Edit part</a></span></div>
+  <div class="hd2"><h2>Details</h2><span class="r"><a href="{{base}}/parts/{{.Part.ID}}/edit">Edit part</a></span></div>
   <div class="pad">
   {{if or .Part.MPN .Part.Manufacturer}}<p>{{if .Part.Manufacturer}}{{.Part.Manufacturer}}{{end}}{{if and .Part.MPN .Part.Manufacturer}} · {{end}}{{if .Part.MPN}}<code>{{.Part.MPN}}</code>{{end}}</p>{{end}}
   {{if .Part.VendorURL}}<p><a href="{{.Part.VendorURL}}" target="_blank" rel="noopener">vendor page</a></p>{{end}}
   {{if .Part.DatasheetURL}}<p><a href="{{.Part.DatasheetURL}}" target="_blank" rel="noopener">datasheet</a></p>{{end}}
   {{with .Naming}}<h3>Naming fields</h3>
-  <form method="post" action="/parts/{{$.Part.ID}}" class="nfields">
+  <form method="post" action="{{base}}/parts/{{$.Part.ID}}" class="nfields">
     <input type="hidden" name="_action" value="own_fields">
     <p class="muted small">Template <code>{{.Format}}</code> → <strong>{{if .Proposed}}{{.Proposed}}{{else}}(nothing yet){{end}}</strong>. A value you type here wins over the assistant's and the rules'; leave a box empty to use theirs.</p>
     {{range .Rows}}<div class="row"><label>{{.Field}}</label><input name="f_{{.Field}}" value="{{.Own}}" placeholder="{{.From}}" style="width:16rem">
       <span class="muted small">{{if .Source}}{{.Source}}{{end}}{{if .Hint}}{{if .Source}} · {{end}}{{.Hint}}{{end}}</span></div>{{end}}
-    <button>Save fields</button> <a class="small" href="/parts/naming?kind={{$.Part.Kind}}">review names of {{$.Part.Kind}} parts</a>
+    <button>Save fields</button> <a class="small" href="{{base}}/parts/naming?kind={{$.Part.Kind}}">review names of {{$.Part.Kind}} parts</a>
   </form>{{end}}
   {{if .Part.Attrs}}{{if ne .Part.Attrs "{}"}}<h3>Board data</h3><pre class="small muted">{{.Part.Attrs}}</pre>{{end}}{{end}}
   {{if .Part.Notes}}<h3>Notes</h3><div class="steptext">{{md .Part.Notes}}</div>{{end}}

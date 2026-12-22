@@ -157,7 +157,7 @@ func (s *Server) stepByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back, http.StatusSeeOther)
 }
 
 // addStepHandler is called from the manual view with the owning assembly.
@@ -218,7 +218,7 @@ func (s *Server) stepNew(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back, http.StatusSeeOther)
 }
 
 // documentUpload stores an iBOM against a document step, shown embedded in the
@@ -264,7 +264,7 @@ func (s *Server) documentUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back, http.StatusSeeOther)
 }
 
 // documentByID serves an embedded asset. How it is served depends on what it
@@ -291,7 +291,7 @@ func (s *Server) documentByID(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		http.Redirect(w, r, back, http.StatusSeeOther)
+		s.redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 	data, mime, err := store.DocumentBytes(s.db, id)
@@ -366,7 +366,7 @@ func (s *Server) imageByID(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		http.Redirect(w, r, back, http.StatusSeeOther)
+		s.redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 	data, mime, err := store.ImageBytes(s.db, id)
@@ -425,7 +425,7 @@ func (s *Server) imageUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, strings.Join(failures, "; "), 400)
 		return
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back, http.StatusSeeOther)
 }
 
 // wouldCycleManual mirrors wouldCycle for manual step references.

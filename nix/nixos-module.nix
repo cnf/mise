@@ -14,6 +14,7 @@ let
     # LoadCredential below copies the key into the unit's credentials dir,
     # so the source file can stay root-only.
     PARTDB_APIKEY_FILE = if cfg.partdb.apiKeyFile != null then "%d/partdb_apikey" else null;
+    MISE_BASE = cfg.basePath;
     MISE_LLM_URL = cfg.llm.url;
     MISE_LLM_MODEL = cfg.llm.model;
   };
@@ -34,6 +35,13 @@ in
       default = "127.0.0.1:8055";
       example = ":8055";
       description = "Listen address passed as `-addr`.";
+    };
+
+    basePath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/mise";
+      description = "URL path prefix when mise is served behind a reverse proxy under a sub path (`MISE_BASE`), e.g. `/mise` for `https://host/mise/`. The proxy may strip the prefix or forward it. Null serves at the root.";
     };
 
     database = lib.mkOption {

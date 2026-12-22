@@ -100,6 +100,7 @@ Both modules share these options under `services.mise`:
 | `enable` | `false` | |
 | `package` | this flake's build | |
 | `address` | `127.0.0.1:8055` | `-addr` |
+| `basePath` | null (served at the root) | `MISE_BASE` (`-base`) |
 | `database` | NixOS: `/var/lib/mise/mise.db`; HM: null (XDG default) | `-db` |
 | `partdb.baseUrl` | null (built-in default) | `PARTDB_BASE_URL` |
 | `partdb.apiKeyFile` | null | `PARTDB_APIKEY_FILE` (NixOS: via `LoadCredential`) |

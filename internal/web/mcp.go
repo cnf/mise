@@ -488,7 +488,7 @@ func (s *Server) toolCreateDraft(raw json.RawMessage) (any, error) {
 		}
 		return nil, err
 	}
-	return map[string]any{"id": id, "review": fmt.Sprintf("/assemblies/%d", id)}, nil
+	return map[string]any{"id": id, "review": fmt.Sprintf("%s/assemblies/%d", s.base, id)}, nil
 }
 
 // draftAssembly loads id and refuses anything that is not a draft: the agent
@@ -741,7 +741,7 @@ func (s *Server) toolCloneAssembly(raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 	}
-	return map[string]any{"id": id, "from": a.SourceID, "review": fmt.Sprintf("/assemblies/%d", id)}, nil
+	return map[string]any{"id": id, "from": a.SourceID, "review": fmt.Sprintf("%s/assemblies/%d", s.base, id)}, nil
 }
 
 // ---------- manual (phase 2) ----------
@@ -826,7 +826,7 @@ func (s *Server) toolAddStep(raw json.RawMessage) (any, error) {
 		_ = store.DeleteStep(s.db, id)
 		return nil, err
 	}
-	return map[string]any{"step_id": id, "manual": fmt.Sprintf("/manuals/%d", a.AssemblyID)}, nil
+	return map[string]any{"step_id": id, "manual": fmt.Sprintf("%s/manuals/%d", s.base, a.AssemblyID)}, nil
 }
 
 func (s *Server) toolUpdateStep(raw json.RawMessage) (any, error) {

@@ -27,7 +27,7 @@ func (s *Server) builds(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		http.Redirect(w, r, "/builds/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		s.redirect(w, r, "/builds/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 		return
 	}
 	bs, _ := store.ListBuilds(s.db)
@@ -64,7 +64,7 @@ func (s *Server) buildByID(w http.ResponseWriter, r *http.Request) {
 			_, opErr = store.UpsertBuild(s.db, b)
 		case "delete":
 			if opErr = store.DeleteBuild(s.db, id); opErr == nil {
-				http.Redirect(w, r, "/builds", http.StatusSeeOther)
+				s.redirect(w, r, "/builds", http.StatusSeeOther)
 				return
 			}
 		}
@@ -72,7 +72,7 @@ func (s *Server) buildByID(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, opErr.Error(), 400)
 			return
 		}
-		http.Redirect(w, r, "/builds/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		s.redirect(w, r, "/builds/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 		return
 	}
 	sel := store.ParseSelection(b.Selections)
@@ -161,7 +161,7 @@ func (s *Server) buildSelect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	http.Redirect(w, r, "/builds/"+strconv.FormatInt(bid, 10), http.StatusSeeOther)
+	s.redirect(w, r, "/builds/"+strconv.FormatInt(bid, 10), http.StatusSeeOther)
 }
 
 // sameSnapshot reports whether the live gather matches the frozen one for the

@@ -1,6 +1,6 @@
 {{define "head"}}<!doctype html>
 <html lang="en"><head>
-{{if .NeedsViewer}}<script type="module" src="/assets/model-viewer.min.js"></script>{{end}}
+{{if .NeedsViewer}}<script type="module" src="{{base}}/assets/model-viewer.min.js"></script>{{end}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>mise</title>
@@ -346,18 +346,18 @@ model-viewer.model{width:100%;height:30rem;border:1px solid var(--line);
 </style>
 </head><body>
 <header>
-<a class="brand" href="/">mise<span>.</span></a>
+<a class="brand" href="{{base}}/">mise<span>.</span></a>
 <nav>
-  <a href="/parts"{{if eq .Active "/parts"}} class="on"{{end}}>Parts{{if .PartCount}}<b>{{.PartCount}}</b>{{end}}</a>
-  <a href="/assemblies"{{if eq .Active "/assemblies"}} class="on"{{end}}>Assemblies{{if .AsmCount}}<b>{{.AsmCount}}</b>{{end}}</a>
-  <a href="/builds"{{if eq .Active "/builds"}} class="on"{{end}}>Builds{{if .BuildCount}}<b>{{.BuildCount}}</b>{{end}}</a>
-  <a href="/ibom/import"{{if eq .Active "/ibom"}} class="on"{{end}}>Import iBOM</a>
+  <a href="{{base}}/parts"{{if eq .Active "/parts"}} class="on"{{end}}>Parts{{if .PartCount}}<b>{{.PartCount}}</b>{{end}}</a>
+  <a href="{{base}}/assemblies"{{if eq .Active "/assemblies"}} class="on"{{end}}>Assemblies{{if .AsmCount}}<b>{{.AsmCount}}</b>{{end}}</a>
+  <a href="{{base}}/builds"{{if eq .Active "/builds"}} class="on"{{end}}>Builds{{if .BuildCount}}<b>{{.BuildCount}}</b>{{end}}</a>
+  <a href="{{base}}/ibom/import"{{if eq .Active "/ibom"}} class="on"{{end}}>Import iBOM</a>
 </nav>
 <span class="sp"></span>
-<form method="post" action="/partdb/sync"><button class="ghost small">Sync Part-DB</button></form>
+<form method="post" action="{{base}}/partdb/sync"><button class="ghost small">Sync Part-DB</button></form>
 </header>
 <main>
 {{end}}
 
 {{define "foot"}}</main>
-<script src="/assets/app.js"></script></body></html>{{end}}
+<script src="{{base}}/assets/app.js"></script></body></html>{{end}}

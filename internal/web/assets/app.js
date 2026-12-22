@@ -2,7 +2,8 @@
 document.addEventListener('submit',e=>{
   const f=e.target;if(!(f instanceof HTMLFormElement)||f.hasAttribute('onsubmit'))return;
   const a=f.querySelector('input[name=_action]');if(!a||a.value!=='delete')return;
-  const p=new URL(f.action,location.href).pathname;
+  /* path relative to the mount point, so a reverse-proxy prefix does not matter */
+  const p=new URL(f.action,location.href).pathname.replace(/^.*?(?=\/(lines|options|steps|documents|images)\/)/,'');
   const m=p.startsWith('/lines/')?'Remove this line from the assembly?':
     p.startsWith('/options/')?'Delete this option?':
     p.startsWith('/steps/')?'Delete this step, with its images and attached file?':
